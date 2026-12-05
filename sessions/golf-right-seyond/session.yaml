@@ -1,0 +1,37 @@
+name: solid600-handheld-seyond
+description: >
+  Solid 600 mm target held by hand, Seyond Falcon plus a ZED, walked around an
+  underground car park. The same recordings as solid600-handheld-vlp, read
+  through the Falcon instead of the VLP-32C: both sensors are in every
+  newtype_* bag, so this is the same scene seen by a denser sensor.
+
+  Why it exists: a VLP-32C crosses a 600 mm plate with about four rings, which
+  keeps the LiDAR detection rate low and starves assisted mode of the still,
+  novel placements it selects from. The Falcon samples the same plate far more
+  densely, so more frames survive to the review page. The sync window stays
+  tight because the board moves.
+
+data:
+  kind: live
+
+devices:
+  lidars:
+    seyond_lidar:
+      pointcloud_topic: /sensing/lidar/falcon/iv_points
+  cameras:
+    front_center:
+      image_topic: /sensing/camera/right/image_raw
+
+markers:
+  calibration_board:
+    target_config: $(find-pkg-share lctk_launch)/config/targets/solid_600_aruco_1_v1.json5
+    detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/seyond.json5
+    pairs:
+      - [seyond_lidar, front_center]
+
+sync: { tolerance_ms: 50, queue_size: 100, drop_policy: reject_new }
+
+assisted:
+  review_archive_path: $(session-dir)/out/detections.json
+  stability_max_translation_m: 0.120
+  stability_max_rotation_deg: 8.0
