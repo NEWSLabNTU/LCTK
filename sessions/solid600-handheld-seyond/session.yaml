@@ -89,3 +89,8 @@ assisted:
   # plate at 6 m, so the fitted orientation moves when the board does not.
   # Loosening the axis that is mostly noise buys captures without buying holds.
   stability_max_rotation_deg: 8.0
+
+  # Autoware export -- all three required before the Autoware button works
+  export_autoware_target: "out/sensor_kit_calibration.yaml"         # path to sensor_kit_calibration.yaml
+  export_camera_frame: "zed_camera_base_link"            # e.g. camera0/camera_link
+  export_lidar_frame: "velodyne"             # e.g. velodyne_top_base_link
