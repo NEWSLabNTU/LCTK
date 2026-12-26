@@ -207,9 +207,9 @@ The same diamond naming propagates into the ArUco layout: `multi_marker_corners`
 
 Independent physical confirmation that the rig really is diamond-mounted (not just the naming):
 
-- `docs/roadmap/phase-7-projection-board-detection.md:325` — "the true diamond-mounted board (one
+- `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md:325` — "the true diamond-mounted board (one
   diagonal near vertical) [vs] the axis-aligned clutter panels".
-- `docs/roadmap/phase-7-projection-board-detection.md:251`, `:579`, `:645` — real captures raster as
+- `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md:251`, `:579`, `:645` — real captures raster as
   a "clean diamond outline **with two dark hole blobs**".
 - `docs/superpowers/plans/2026-07-17-projection-board-detection-experiment.md:16` — "Board prior is
   geometry only: **diamond (square rotated 45°)**".

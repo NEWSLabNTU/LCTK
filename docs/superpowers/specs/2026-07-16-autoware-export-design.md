@@ -2,7 +2,7 @@
 
 - **Date:** 2026-07-16
 - **Issue:** [gap-autoware-export](https://github.com/NEWSLabNTU/LCTK/issues/141)
-- **Roadmap:** [Phase 6](../../roadmap/phase-6-autoware-export.md)
+- **Roadmap:** [Phase 6](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-6-autoware-export.md)
 - **Status:** Proposed
 
 ## 1. What Autoware actually consumes (verified 2026-07-16)

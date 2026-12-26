@@ -509,8 +509,8 @@ BoardConfig's dataclass defaults are frozen "stage-6 byte-identical" for the
 pinned test suite. The production operating point lives here instead, as the
 single source of truth the benchmarks, real-data regression tests, and the
 ROS port all consume. Rationale for each flag is in
-docs/roadmap/phase-7-projection-board-detection.md (recommended operating
-point) and docs/roadmap/side-track_method-e-background-subtraction.md.
+https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md (recommended operating
+point) and https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md.
 """
 from __future__ import annotations
 

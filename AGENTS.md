@@ -207,8 +207,9 @@ just
     (`conflux_cpp` builds `libconflux_ffi.so`, `conflux_py` wraps it via ctypes)
 - **`setup/`**: Development environment setup scripts
 - **`book/`**: Documentation (mdbook with mermaid diagrams)
-- **`docs/`**: Engineering docs — `roadmap/` (phase docs, historical), `superpowers/specs/`
-  (design docs), `adr/` (architecture decisions). Issues live on GitHub.
+- **`docs/`**: Engineering docs — `superpowers/specs/` (design docs), `adr/` (architecture
+  decisions), `dependency-updates.md` (dependency procedure and advisory log). Issues and phase
+  tracking live on GitHub.
 
 ## Build System
 
@@ -238,7 +239,7 @@ environment; in particular, never install ROS Python packages with
 - **Dependency updates must run inside the sourced build env** (`source /opt/ros/humble/setup.bash
   && source install/setup.bash`): a bare `cargo update` re-resolves the wildcard ROS message
   crates against crates.io and aborts on the yanked `sensor_msgs`. Procedure + vuln log:
-  `docs/roadmap/phase-4-dependency-updates-and-vulns.md`. Tracked advisory exceptions live in
+  `docs/dependency-updates.md`. Tracked advisory exceptions live in
   `.cargo/audit.toml`
 - Setup installers are version-pinned (L-09) with env overrides: `ROS_APT_VERSION`,
   `CARGO_AMENT_BUILD_VERSION`, `CARGO_NEXTEST_VERSION`, `CUDA_KEYRING_VERSION`
@@ -470,7 +471,7 @@ actually wired in.
   rewrites the workspace lockfiles with this machine's generated message-crate versions and
   `[[patch.unused]]` entries. That is local build state, not a change: `git checkout --` them
   before committing. Real dependency updates are a separate, deliberate procedure — see
-  `docs/roadmap/phase-4-dependency-updates-and-vulns.md`
+  `docs/dependency-updates.md`
 
 ## Docs & Issue Tracking Practices
 
@@ -480,8 +481,8 @@ actually wired in.
   (`blocked`, `deferred`).
 - Multi-step work gets one `C-tracking` issue per phase with its work items as native
   sub-issues; the tracker carries the goal, acceptance criteria, a link to the design
-  and what is out of scope. No phase docs, milestones or project boards for new work;
-  `docs/roadmap/` is historical.
+  and what is out of scope. No phase docs, milestones or project boards; the former
+  `docs/roadmap/` phase docs were closed out into issues (open work) or dropped (done).
 - Designs worth reviewing land in `docs/superpowers/specs/` before implementation and
   are linked from the issue, never copied into it.
 - Close an issue from the commit that fixes it with `Closes #N` (works on a direct push
@@ -589,7 +590,7 @@ obtain them. To record more: `ros2 bag record -a` alongside `just sample-data`.
 Profiling conducted on sample data (2026-01-18). These numbers predate the Phase 8 selectable-target
 detector path (Target Definition / Detector Tuning split); the new path has not yet been re-profiled
 against real data — see "Outstanding items no packet owns" in
-`docs/roadmap/phase-8-single-source-target-definition.md`. The numbers below were real when measured
+`https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-8-single-source-target-definition.md`. The numbers below were real when measured
 and are kept rather than deleted, but treat them as a baseline from the prior implementation, not a
 claim about the current one.
 

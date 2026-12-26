@@ -4,7 +4,7 @@ Patches one entry of an Autoware `sensor_kit_calibration.yaml` with an LCTK-solv
 LiDAR-camera extrinsic. See
 [docs/superpowers/specs/2026-07-16-autoware-export-design.md](../../docs/superpowers/specs/2026-07-16-autoware-export-design.md)
 for the format survey and frame algebra, and
-[docs/roadmap/phase-6-autoware-export.md](../../docs/roadmap/phase-6-autoware-export.md)
+[the archived Phase 6 roadmap](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-6-autoware-export.md)
 for the plan.
 
 ## Usage

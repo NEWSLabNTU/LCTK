@@ -4,7 +4,7 @@
 - **Issue:** [H-09](https://github.com/NEWSLabNTU/LCTK/issues/59)
 - **Also settles:** [L-13](https://github.com/NEWSLabNTU/LCTK/issues/81) (dead quality scaffolding), [L-12](https://github.com/NEWSLabNTU/LCTK/issues/80) (dead Rust crates)
 - **Enables:** [H-07](https://github.com/NEWSLabNTU/LCTK/issues/57) (you cannot gate on conditioning you do not measure)
-- **Phase:** [Phase 5, Stage 5.1](../../roadmap/phase-5-stable-extrinsic-solution.md)
+- **Phase:** [Phase 5, Stage 5.1](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-5-stable-extrinsic-solution.md)
 
 ## Problem
 

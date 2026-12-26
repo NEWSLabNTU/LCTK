@@ -5,7 +5,7 @@
 - **Also closes:** [L-11](https://github.com/NEWSLabNTU/LCTK/issues/79) (duplicated detector param block)
 - **Also resolves:** [M-11](https://github.com/NEWSLabNTU/LCTK/issues/116)'s fragile implicit contract
 - **Depends on:** [C-03](https://github.com/NEWSLabNTU/LCTK/issues/48) (fixed 2026-07-12)
-- **Phase:** [Phase 5, Stage 5.0](../../roadmap/phase-5-stable-extrinsic-solution.md)
+- **Phase:** [Phase 5, Stage 5.0](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-5-stable-extrinsic-solution.md)
 
 ## Problem
 

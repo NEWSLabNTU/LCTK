@@ -1,7 +1,8 @@
 //! Accumulated static-scene voxel occupancy for background/foreground diffing.
 //!
 //! Port of the former Python `boarddet` background model.
-//! (Method E of `docs/roadmap/side-track_auto-bounding-box.md`): a
+//! (Method E of the archived auto-bounding-box side track,
+//! <https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_auto-bounding-box.md>): a
 //! static-mounted sensor sees the same room every frame, so voxels that are
 //! reliably occupied are background and points landing in never-occupied
 //! voxels are foreground.

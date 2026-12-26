@@ -61,7 +61,7 @@ File each finding as a GitHub issue with `A-`/`C-`/`P-` labels. Multi-step work 
 validate heading anchors.
 
 Do not commit build-generated `Cargo.lock` changes as dependency updates. Follow the
-separate dependency-update procedure documented in `docs/roadmap/` and the root
+separate dependency-update procedure documented in `docs/dependency-updates.md` and the root
 `AGENTS.md`. The `ros/conflux` submodule is maintained separately; do not commit its
 ignored lockfile churn upstream.
 

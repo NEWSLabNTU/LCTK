@@ -55,6 +55,6 @@ prevent Cargo from resolving ROS message crates; run `just build` to regenerate 
 Building in the sourced ROS environment may modify workspace lockfiles as generated
 ROS message crates are resolved. Do not commit build-generated `Cargo.lock` churn as a
 dependency update. Intentional dependency updates have a separate procedure in
-`docs/roadmap/phase-4-dependency-updates-and-vulns.md`.
+`docs/dependency-updates.md`.
 
 For known build recovery cases, see the repository's `AGENTS.md` under “Known Issues.”

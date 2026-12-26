@@ -3,7 +3,7 @@
 - **Status:** Implemented; shipped to `main` 2026-09-03 via Phase 9
 - **Implementation:** `setup/steps.py`, `setup/tui.py`, `setup/test/test_steps.py`,
   `setup/scripts/{install-just,install-lint-tools,check-python-env}.sh`
-- **Ported by:** [Phase 9](../../roadmap/phase-9-port-bbox-free-branch-work.md), item 8
+- **Ported by:** [Phase 9](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-9-port-bbox-free-branch-work.md), item 8
 - **Date:** 2026-08-30
 - **Supersedes the shape of:** `setup.sh`, `setup/justfile`, `setup/scripts/*`
 - **Related:** [L-25](https://github.com/NEWSLabNTU/LCTK/issues/100), L-09 (version pinning)

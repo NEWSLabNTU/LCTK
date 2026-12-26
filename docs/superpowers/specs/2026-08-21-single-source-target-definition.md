@@ -5,7 +5,7 @@
 - **Selected direction:** Keep both the existing hollow target and the new solid target behind one
   interface
 - **Decision record:** [ADR 0003](../../adr/0003-single-source-target-definition.md)
-- **Implementation plan:** [Phase 8](../../roadmap/phase-8-single-source-target-definition.md)
+- **Implementation plan:** [Phase 8](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-8-single-source-target-definition.md)
 - **Related:** `2026-08-13-corner-aligned-board-frame.md`,
   `2026-08-14-lidar-to-camera-solver-diamond-frame.md`, H-11, L-19, M-17, M-21
 

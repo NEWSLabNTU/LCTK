@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the standalone Python experiment harness specified in `docs/roadmap/phase-7-projection-board-detection.md`: three crop-box-free board-candidate generators feeding one shared 2D quad scorer, benchmarked on the VLP-32C sample pcaps.
+**Goal:** Build the standalone Python experiment harness specified in `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md`: three crop-box-free board-candidate generators feeding one shared 2D quad scorer, benchmarked on the VLP-32C sample pcaps.
 
 **Architecture:** A uv-managed Python package `boarddet` in `experiments/board-detection-2d/`. Pcap frames are decoded once (`velodyne_decoder`) and cached as npz. Each candidate generator (`ransac_iterative`, `cluster_after_ground`, `region_growing`) returns plane candidates; the shared scorer projects a candidate's points into the fitted plane's 2D basis, rasterizes an occupancy image, and fits/scores a metric quad with OpenCV. A benchmark CLI runs every generator over datasets 1–5 and emits markdown tables + overlay PNGs.
 
@@ -1682,7 +1682,7 @@ in the recordings, clutter). The deliverable is a benchmark run + honest notes,
 not perfect detection.
 
 **Files:**
-- Modify: `docs/roadmap/phase-7-projection-board-detection.md` (Results section)
+- Modify: `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md` (Results section)
 - Possibly modify: any `boarddet` module (tuning), each change with its test updated
 
 **Interfaces:**
@@ -1722,7 +1722,7 @@ be 10–100× slower than A/B; if a full run is impractical, run C with
 - [ ] **Step 3: Fill the phase doc Results tables**
 
 Copy detection-rate / timing / jitter numbers from `results/run1/summary.md`
-into `docs/roadmap/phase-7-projection-board-detection.md`. Add a short
+into `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md`. Add a short
 narrative: which generator wins on rate, which on speed, notable failure modes
 seen in overlays, and whether the 100 ms realtime budget is met.
 
@@ -1754,7 +1754,7 @@ ring/grid structure).
 - [ ] **Step 5: Commit results**
 
 ```bash
-git add docs/roadmap/phase-7-projection-board-detection.md \
+git add https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md \
         experiments/board-detection-2d
 git commit -m "docs(phase-7): benchmark results for generators A/B/C on datasets 1-5"
 ```

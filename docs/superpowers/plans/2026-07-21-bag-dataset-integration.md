@@ -13,7 +13,7 @@
 `experiments/board-detection-2d` (`boarddet`) is the phase-7 crop-box-free board detector. Its
 current best result is Method E's background subtraction at **88.4% recall / 100% precision**
 across the five sample pcaps
-([side-track_method-e-background-subtraction.md](../../roadmap/side-track_method-e-background-subtraction.md)),
+([side-track_method-e-background-subtraction.md](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md)),
 achieved by leave-one-out cross-dataset background construction: hold out one capture, build a
 consensus background from the others, and the held-out board is the one thing that background has
 never seen.
@@ -974,7 +974,7 @@ Verified the published pcap numbers are unchanged by the refactor."
 
 **Files:**
 - Create: `experiments/board-detection-2d/tools/bag_motion_probe.py`
-- Modify: `docs/roadmap/side-track_method-e-background-subtraction.md`
+- Modify: `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md`
 
 **Interfaces:**
 - Consumes: `load_bag_frames` (Task 3), `BackgroundModel` (existing), the generalized harness (Task 5).
@@ -1088,7 +1088,7 @@ uv run python -m boarddet.benchmark_e_loo --source bag --sensor vlp32 \
 
 - [ ] **Step 5: Write up the VLP32 bag results**
 
-Append a section to `docs/roadmap/side-track_method-e-background-subtraction.md`, after the
+Append a section to `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md`, after the
 Verdict, titled `## Second rig: recorded TWO_LIDAR bags (VLP-32C)`. Include, filled from the runs
 above and **no number written before its run produced it**:
 
@@ -1107,7 +1107,7 @@ above and **no number written before its run produced it**:
 ```bash
 cd /home/jetson/LCTK
 git add experiments/board-detection-2d/tools/bag_motion_probe.py \
-        docs/roadmap/side-track_method-e-background-subtraction.md
+        https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md
 git commit -m "feat(boarddet): cross-bag motion probe and VLP-32C bag results
 
 Method E's premise is that the held-out capture's board sits where the
@@ -1125,7 +1125,7 @@ between rigs."
 ### Task 7: Falcon (solid-state) pass
 
 **Files:**
-- Modify: `docs/roadmap/side-track_method-e-background-subtraction.md`
+- Modify: `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md`
 - Modify: `experiments/board-detection-2d/README.md`
 
 **Interfaces:**
@@ -1188,7 +1188,7 @@ uv run python -m boarddet.benchmark_e_loo --source bag --sensor falcon \
 - [ ] **Step 4: Write up the Falcon results**
 
 Append `## Solid-state: the Falcon topic` to
-`docs/roadmap/side-track_method-e-background-subtraction.md`, covering:
+`https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md`, covering:
 
 - Recall/precision per fold and in total, versus the VLP-32C numbers on the **same bags** — the
   cleanest sensor-to-sensor comparison available anywhere in this phase, since the scene, rig, and
@@ -1254,13 +1254,13 @@ print("BROKEN:", len(bad))
 for b in bad: print("  ", b)
 EOF
 ```
-Expected: only the two pre-existing breaks in `docs/roadmap/phase-1-message-synchronization.md`
+Expected: only the two pre-existing breaks in `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-1-message-synchronization.md`
 (they point at a `rust/multi-stream-synchronizer/` that does not exist and are unrelated to this
 work).
 
 ```bash
 uv run pytest -q   # from experiments/board-detection-2d
-git add docs/roadmap/side-track_method-e-background-subtraction.md \
+git add https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md \
         experiments/board-detection-2d/README.md
 git commit -m "docs(boarddet): solid-state Falcon results and bag workflow
 

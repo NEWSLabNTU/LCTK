@@ -15,7 +15,7 @@
 - Metric definitions identical on both sides: `recall = n_true_board / n_frames`, `precision = n_true_board / n_detections`, where "true board" = detection centre inside the rig's reference box (`BoxRef.contains`). Timing = median of `timings_ms["total"]` per frame.
 - **Never delete any generated PNG or `results/` output dir.** `results/` is gitignored, but the overlays are the visual evidence. Use fresh `--out` dirs prefixed `compare-` so nothing pre-existing is overwritten. Every run below passes `--save-overlays 8`.
 - Frame caches are all present under `cache/` (datasets 1–5, and `bag_TWO_LIDAR_{1..4}_{vlp32,falcon}`), so no pcap decode and **no ROS bag export** is needed.
-- **Per-scenario arguments are load-bearing — do not cross them** (from `experiments/board-detection-2d/README.md` and `docs/roadmap/side-track_method-e-background-subtraction.md`). The three rigs differ by sensor and board range; the table below is the authority. Method E and its no-E counterpart in the same scenario share every gate/tuning flag; the *only* intended difference is background subtraction.
+- **Per-scenario arguments are load-bearing — do not cross them** (from `experiments/board-detection-2d/README.md` and `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/side-track_method-e-background-subtraction.md`). The three rigs differ by sensor and board range; the table below is the authority. Method E and its no-E counterpart in the same scenario share every gate/tuning flag; the *only* intended difference is background subtraction.
 
 | Scenario | source | names | bbox | vertical-gap-deg | cluster-min-points | up-axis | square-icp | isolation | E min-sources |
 |---|---|---|---|---|---|---|---|---|---|
