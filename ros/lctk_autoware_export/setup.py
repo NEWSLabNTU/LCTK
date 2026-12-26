@@ -20,6 +20,7 @@ setup(
     entry_points={
         "console_scripts": [
             "export = lctk_autoware_export.export:main",
+            "export_joint = lctk_autoware_export.joint:main",
         ],
     },
 )

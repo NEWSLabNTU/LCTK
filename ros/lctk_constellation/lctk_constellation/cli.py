@@ -1,0 +1,98 @@
+"""Command line: simulate scenes and solve recorded observations offline.
+
+    constellation simulate --out obs.jsonl [--seed N] [--outliers F] [--collinear]
+    constellation solve obs.jsonl [more.jsonl ...] --out DIR [--reference NAME]
+                         [--ptp NAME ...] [--held-out FOLDS]
+
+Several observation files (one per recording of the same rig) are merged before
+solving, so short static recordings of different sensor pairs build one graph.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import export, observations, quality, sim
+from .solve import SolveOptions, solve
+
+
+def _simulate(args) -> int:
+    offsets = json.loads(args.offsets) if args.offsets else {}
+    scene = sim.default_scene(seed=args.seed, offsets=offsets, outlier_fraction=args.outliers,
+                              collinear=args.collinear)
+    sensors, obs, truth = sim.simulate(scene)
+    observations.save(args.out, sensors, obs)
+    if args.truth:
+        Path(args.truth).write_text(json.dumps({
+            "poses": {n: p.tolist() for n, p in truth.poses.items()}, "offsets": truth.offsets}, indent=2))
+    print(f"wrote {len(obs)} observations from {len(sensors)} sensors to {args.out}")
+    return 0
+
+
+def _solve(args) -> int:
+    sensors_by_name = {}
+    obs = []
+    for path in args.inputs:
+        sensors, items = observations.load(path)
+        for s in sensors:
+            known = sensors_by_name.get(s.name)
+            if known is not None and known.kind != s.kind:
+                raise SystemExit(f"{path}: sensor {s.name!r} is a {s.kind} here and a {known.kind} elsewhere")
+            sensors_by_name.setdefault(s.name, s)
+        obs.extend(items)
+    sensors = list(sensors_by_name.values())
+    if args.ptp:
+        sensors = [observations.Sensor(s.name, s.kind, s.frame_id, s.name in args.ptp or s.ptp,
+                                       s.camera_matrix, s.image_size) for s in sensors]
+    opts = SolveOptions(reference=args.reference, max_gap=args.max_gap, max_speed=args.max_speed)
+    solution = solve(sensors, obs, opts)
+    rep = quality.report(solution)
+    if args.held_out:
+        rep.held_out_rms = quality.held_out(sensors, obs, opts, args.held_out)
+    paths = export.write_all(args.out, solution, sensors, rep, args.parent_frame)
+    print(f"reference: {solution.reference}  samples: {len(solution.samples)}  "
+          f"rejected blocks: {solution.rejected_blocks}")
+    for name in sorted(solution.poses):
+        t = solution.poses[name][:3, 3]
+        print(f"  {name:20s} t=[{t[0]:+.4f} {t[1]:+.4f} {t[2]:+.4f}]  offset={solution.offsets[name]*1000:+.1f} ms  "
+              f"sigma={solution.sigma_rotation_deg.get(name, 0.0):.3f} deg/"
+              f"{solution.sigma_translation_m.get(name, 0.0)*1000:.1f} mm  rms={rep.sensor_rms.get(name, 0.0):.2f}")
+    for e in rep.edges:
+        if e.degenerate:
+            print(f"  edge {e.a}-{e.b}: " + "; ".join(e.degenerate))
+    for loop in rep.loops:
+        print(f"  loop {'-'.join(loop.cycle)}: {loop.rotation_deg:.3f} deg, {loop.translation_m*1000:.1f} mm")
+    print("wrote " + ", ".join(str(p) for p in paths.values()))
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="constellation", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("simulate", help="write a simulated observation file")
+    p.add_argument("--out", required=True)
+    p.add_argument("--truth")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--offsets", help='JSON clock offsets, e.g. {"left_camera": -0.1}')
+    p.add_argument("--outliers", type=float, default=0.0)
+    p.add_argument("--collinear", action="store_true")
+    p.set_defaults(func=_simulate)
+    p = sub.add_parser("solve", help="solve one or more observation files")
+    p.add_argument("inputs", nargs="+")
+    p.add_argument("--out", required=True)
+    p.add_argument("--reference")
+    p.add_argument("--parent-frame")
+    p.add_argument("--ptp", nargs="*", default=[])
+    p.add_argument("--max-gap", type=float, default=0.3)
+    p.add_argument("--max-speed", type=float, default=0.6)
+    p.add_argument("--held-out", type=int, default=0, metavar="FOLDS")
+    p.set_defaults(func=_solve)
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
