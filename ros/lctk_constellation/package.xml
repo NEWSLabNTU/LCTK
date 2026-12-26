@@ -19,6 +19,8 @@
   <depend>python3-numpy</depend>
   <depend>python3-scipy</depend>
   <depend>python3-yaml</depend>
+  <depend>python3-flask</depend>
+  <depend>sensor_msgs_py</depend>
 
   <test_depend>python3-pytest</test_depend>
 

@@ -246,6 +246,10 @@ class ConstellationSettings:
     output_dir: str = ""
     solve_period_s: float = 10.0
     min_observations: int = 50
+    # Review page (phase 4). 0 turns it off. Unauthenticated: it binds 127.0.0.1
+    # unless review_bind_host says otherwise.
+    review_port: int = 8090
+    review_bind_host: str = "127.0.0.1"
 
 
 @dataclass

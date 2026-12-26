@@ -197,6 +197,9 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
                 {
                     "topic": _sibling_topic(detector.output_topic, "board_observation"),
                     "board": board,
+                    "plane_inliers": _plane_inliers_topic_for_detection(
+                        detector.output_topic
+                    ),
                 }
             )
     cameras = []
@@ -209,6 +212,8 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
             {
                 "name": locator.camera_name,
                 "detections": locator.output_topic,
+                "image": locator.image_topic,
+                "transport": locator.transport,
                 "camera_info": info,
                 "best_effort": locator.use_best_effort_qos,
             }
@@ -219,6 +224,7 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
         "output_dir": settings.output_dir or "constellation_out",
         "solve_period_s": settings.solve_period_s,
         "min_observations": settings.min_observations,
+        "review": {"host": settings.review_bind_host, "port": settings.review_port},
         "boards": {
             name: path
             for path, name in sorted(board_of_file.items(), key=lambda kv: kv[1])

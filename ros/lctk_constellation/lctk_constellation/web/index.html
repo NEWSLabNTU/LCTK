@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Constellation review</title>
+<style>
+  :root { --bg:#f6f6f4; --fg:#1d1d1b; --mute:#6b6b66; --line:#d8d8d2; --ok:#2e7d4f; --warn:#b8860b; --bad:#b33a3a; --none:#9a9a94; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#ececea; --mute:#9a9a94; --line:#33332f; } }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
+  header h1 { font-size:17px; margin:0; }
+  #state { color:var(--mute); }
+  main { display:grid; grid-template-columns:repeat(auto-fit, minmax(440px, 1fr)); gap:16px; padding:16px 20px; }
+  section { border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  h2 { font-size:14px; margin:0 0 8px; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  td, th { padding:3px 6px; text-align:left; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:500; }
+  .meter { height:8px; background:var(--line); border-radius:4px; overflow:hidden; width:120px; display:inline-block; vertical-align:middle; }
+  .meter > i { display:block; height:100%; background:var(--ok); }
+  .stage-ok { color:var(--ok); } .stage-degenerate { color:var(--warn); } .stage-collecting { color:var(--mute); } .stage-none { color:var(--none); }
+  .hint { color:var(--warn); font-size:13px; }
+  canvas, svg { width:100%; display:block; }
+  .overlay img { width:100%; border-radius:4px; margin-bottom:8px; }
+  button { font:inherit; padding:3px 10px; border:1px solid var(--line); background:transparent; color:inherit; border-radius:4px; cursor:pointer; }
+  .muted { color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+<header><h1>Constellation review</h1><span id="state">connecting…</span></header>
+<main>
+  <section><h2>Sensor graph</h2><svg id="graph" viewBox="0 0 400 260"></svg></section>
+  <section><h2>Sensors</h2><table id="sensors"></table></section>
+  <section style="grid-column:1/-1"><h2>Edges</h2><table id="edges"></table></section>
+  <section style="grid-column:1/-1">
+    <h2>Residual timeline</h2>
+    <p class="muted">Drag across a stretch to reject it; the solve re-runs without it.</p>
+    <div id="timeline"></div>
+    <div id="rejected"></div>
+  </section>
+  <section><h2>Coverage (top view, reference frame)</h2><canvas id="coverage" width="440" height="320"></canvas></section>
+  <section><h2>Merged LiDAR board points (top view)</h2><canvas id="cloud" width="440" height="320"></canvas></section>
+  <section class="overlay" style="grid-column:1/-1"><h2>Verification: LiDAR board points in each camera</h2><div id="overlays"></div></section>
+</main>
+<script src="review.js"></script>
+</body>
+</html>
