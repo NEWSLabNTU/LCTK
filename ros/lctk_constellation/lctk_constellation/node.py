@@ -499,6 +499,7 @@ class NodeReview:
             solution, report = n.last_solution, n.last_report
             base = dict(n.last_status)
             solve_id = n.solve_id
+        weak = {} if solution is None else export.weak_offsets(solution)
         sensors = []
         for name, kind in sorted(n.kinds.items()):
             entry = {"name": name, "kind": kind, "observations": counts.get(name, 0)}
@@ -508,6 +509,8 @@ class NodeReview:
                 entry["sigma_translation_m"] = solution.sigma_translation_m.get(
                     name, 0.0
                 )
+                entry["sigma_offset_ms"] = 1000 * solution.sigma_offset_s.get(name, 0.0)
+                entry["offset_weak"] = name in weak
             sensors.append(entry)
         return {
             **base,

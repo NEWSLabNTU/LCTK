@@ -126,7 +126,15 @@ ros2 run lctk_launch lctk_session check <session>                     # bags: al
 ros2 run lctk_launch lctk_session check <session> --stamps --seconds 10   # live rigs
 ```
 
-This flags stamps in the future, large latency, and clock drift. Rigs spread over several hosts
+This flags stamps in the future, large latency, and clock drift.
+
+Every estimated offset carries a 1-sigma, relative to the reference clock, in
+`solution.json` (`sigma_offset_s`), in `report.md` and on the review page. In simulation the
+error stays within about three sigma on ordinary walks. An offset whose sigma exceeds 5 ms is
+flagged as weakly observed: vary the board's speed while that sensor sees it, or synchronise
+the sensor with PTP. On a flat, constant-speed walk the sigma can understate the error, so
+treat a small sigma as necessary, not sufficient. Typical simulated accuracy is about 2 ms
+median and under 10 ms worst case. Rigs spread over several hosts
 are covered by `sessions/multi-host-example`.
 
 ## Offline

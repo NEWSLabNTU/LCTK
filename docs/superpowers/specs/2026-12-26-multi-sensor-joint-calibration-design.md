@@ -230,3 +230,4 @@ Test data comes from a simulator with ground truth:
 | Simulator for test data | Ground truth and repeatable motion scenarios |
 | Phase 2 reads the existing Detection2D/3D outputs; the dedicated observation message waits for #5 | Every field the solve needed already existed; covariance and identity evidence do not, and they arrive with #5 |
 | Clock offsets initialised by rigid path alignment, not speed correlation | It uses the centres and normals together, and it held up where speed profiles were too flat to correlate |
+| Camera clock offsets accepted at 5 ms median, 10 ms worst case, each reported with its own sigma | Simulated camera offsets sit at about 2 ms median with rare 7-8 ms misses that no smoothing or filter change moved; a per-sensor sigma (errors stay within about 3 sigma) flags the weak ones instead of hiding them behind a flat bar |

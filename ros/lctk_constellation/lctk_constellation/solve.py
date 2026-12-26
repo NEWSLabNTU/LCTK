@@ -106,6 +106,8 @@ class Solution:
     rejected_blocks: int
     cost: float
     stats: dict = field(default_factory=dict)
+    # 1-sigma clock offset relative to the reference (s); see _covariance.
+    sigma_offset_s: dict[str, float] = field(default_factory=dict)
 
     def transform(self, a: str, b: str) -> np.ndarray:
         """``T_a_b``: pose of sensor ``b`` in sensor ``a``."""
@@ -390,11 +392,17 @@ class _Problem:
         return sp.tocsr()
 
 
-def _covariance(problem: _Problem, x, jac, cost: float) -> tuple[dict, dict]:
-    """Per-sensor 1-sigma rotation (deg) and translation (m), boards marginalised (Schur)."""
+def _covariance(problem: _Problem, x, jac, cost: float) -> tuple[dict, dict, dict]:
+    """Per-sensor 1-sigma rotation (deg), translation (m) and clock offset (s).
+
+    Boards are marginalised (Schur complement); so are the other sensors' poses and
+    offsets, so the offset sigma includes what the offset trades against (mostly
+    translation along the walking direction). It is relative to the reference clock.
+    """
     rot, trans = {problem.reference: 0.0}, {problem.reference: 0.0}
+    off = {problem.reference: 0.0}
     if problem.n_free == 0:
-        return rot, trans
+        return rot, trans, off
     j = jac.tocsc()
     h = (j.T @ j).tocsr()
     m = 7 * problem.n_free
@@ -423,7 +431,9 @@ def _covariance(problem: _Problem, x, jac, cost: float) -> tuple[dict, dict]:
         c[:3, :3] = jr @ c[:3, :3] @ jr.T
         rot[name] = float(np.degrees(np.sqrt(max(np.trace(c[:3, :3]), 0.0))))
         trans[name] = float(np.sqrt(max(np.trace(c[3:, 3:]), 0.0)))
-    return rot, trans
+        k = 6 * problem.n_free + i
+        off[name] = float(np.sqrt(max(cov[k, k], 0.0)))
+    return rot, trans, off
 
 
 def _whitening(cov: np.ndarray, scale: float, floor: float) -> np.ndarray:
@@ -670,13 +680,14 @@ def _solve_once(
                         int(b), g.sensor, samples[b].board, float(t), float(r)
                     )
                 )
-    rot, trans = _covariance(problem, result.x, result.jac, result.cost)
+    rot, trans, off = _covariance(problem, result.x, result.jac, result.cost)
     return Solution(
         reference=reference,
         poses=poses_x,
         offsets=offsets_x,
         sigma_rotation_deg=rot,
         sigma_translation_m=trans,
+        sigma_offset_s=off,
         samples=samples,
         board_poses=boards_x,
         blocks=blocks,

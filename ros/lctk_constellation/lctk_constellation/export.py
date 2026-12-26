@@ -41,6 +41,7 @@ def solution_dict(
         "offsets_s": solution.offsets,
         "sigma_rotation_deg": solution.sigma_rotation_deg,
         "sigma_translation_m": solution.sigma_translation_m,
+        "sigma_offset_s": solution.sigma_offset_s,
         "samples": len(solution.samples),
         "rejected_blocks": solution.rejected_blocks,
         "quality": None if report is None else report.as_dict(),
@@ -145,6 +146,37 @@ def write_all(
     return paths
 
 
+# A clock offset with a 1-sigma above this is reported as weakly observed. Errors stay
+# within about 3 sigma in simulation, so this keeps the worst case near 15 ms.
+WEAK_OFFSET_SIGMA_S = 0.005
+
+
+def weak_offsets(solution: Solution, sensors: dict | None = None) -> dict[str, float]:
+    """Sensors whose clock offset is estimated (not PTP) but weakly observed."""
+    return {
+        name: sigma
+        for name, sigma in solution.sigma_offset_s.items()
+        if name != solution.reference
+        and sigma > WEAK_OFFSET_SIGMA_S
+        and not (sensors and sensors[name].ptp)
+    }
+
+
+def _weak_offset_lines(solution: Solution, by_name: dict) -> list[str]:
+    weak = weak_offsets(solution, by_name)
+    if not weak:
+        return []
+    names = ", ".join(f"`{n}` ({s * 1000:.1f} ms)" for n, s in sorted(weak.items()))
+    return [
+        "",
+        (
+            f"**Weakly observed clock offsets:** {names}. Expect errors up to three "
+            "times the sigma. Vary the board's speed (stop, start, change direction) "
+            "while these sensors see it, or synchronise them with PTP."
+        ),
+    ]
+
+
 def _identity_lines(solution: Solution) -> list[str]:
     """One line on board identity, when several targets were claimed."""
     ident = solution.stats.get("identity") if solution.stats else None
@@ -179,8 +211,8 @@ def report_markdown(
         "",
         "## Sensors",
         "",
-        "| sensor | kind | x | y | z | roll | pitch | yaw | clock offset | sigma rot | sigma trans | residual RMS |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| sensor | kind | x | y | z | roll | pitch | yaw | clock offset | sigma offset | sigma rot | sigma trans | residual RMS |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     rms = {} if report is None else report.sensor_rms
     for name in sorted(solution.poses):
@@ -190,6 +222,7 @@ def report_markdown(
             f"| {name} | {by_name[name].kind} | {t[0, 3]:+.4f} | {t[1, 3]:+.4f} | {t[2, 3]:+.4f} "
             f"| {roll:+.3f} | {pitch:+.3f} | {yaw:+.3f} "
             f"| {solution.offsets.get(name, 0.0) * 1000:+.1f} ms "
+            f"| {solution.sigma_offset_s.get(name, 0.0) * 1000:.1f} ms "
             f"| {solution.sigma_rotation_deg.get(name, 0.0):.3f} deg "
             f"| {solution.sigma_translation_m.get(name, 0.0) * 1000:.1f} mm "
             f"| {rms.get(name, float('nan')):.2f} |"
@@ -199,8 +232,11 @@ def report_markdown(
         (
             "Positions in metres and angles in degrees (URDF roll, pitch, yaw), each sensor "
             "in the reference frame. Residual RMS is in units of the noise model's sigma: "
-            "about 1 means the data fit as well as the noise allows."
+            "about 1 means the data fit as well as the noise allows. Sigma offset is "
+            "relative to the reference clock and already includes what the offset "
+            "trades against (mostly translation along the walk)."
         ),
+        *_weak_offset_lines(solution, by_name),
     ]
     if report is not None:
         lines += [

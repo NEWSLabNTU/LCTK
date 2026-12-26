@@ -62,13 +62,19 @@ def _score(args) -> int:
     truth = json.loads(Path(args.truth).read_text())
     worst_ok = True
     for name, e in quality.score(solution, truth).items():
-        within = e["rotation_deg"] <= 3 * max(e["sigma_rotation_deg"], 1e-6) and e[
-            "translation_m"
-        ] <= 3 * max(e["sigma_translation_m"], 1e-6)
+        within = (
+            e["rotation_deg"] <= 3 * max(e["sigma_rotation_deg"], 1e-6)
+            and e["translation_m"] <= 3 * max(e["sigma_translation_m"], 1e-6)
+            and (
+                e["sigma_offset_s"] == 0.0
+                or abs(e["offset_error_s"]) <= 3 * e["sigma_offset_s"]
+            )
+        )
         worst_ok &= within
         print(
             f"  {name:20s} {e['rotation_deg']:.3f} deg  {e['translation_m'] * 1000:.1f} mm  "
-            f"offset error {e['offset_error_s'] * 1000:+.1f} ms  "
+            f"offset error {e['offset_error_s'] * 1000:+.1f} ms "
+            f"(sigma {e['sigma_offset_s'] * 1000:.1f})  "
             f"({'within' if within else 'OUTSIDE'} 3 sigma)"
         )
     return 0 if worst_ok else 1

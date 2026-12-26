@@ -295,3 +295,32 @@ def test_identity_scenarios_never_mislabel(scenario, seed):
     wrong = [o for o in lidar if o.board != _true_board_any(scene, o)]
     assert not wrong, f"{len(wrong)} of {len(lidar)} kept claims name the wrong board"
     assert len(lidar) >= 0.5 * detections
+
+
+def test_offset_sigma_bounds_the_offset_error():
+    """#9: the per-sensor offset sigma is what the report flags weak offsets by, so the
+    true error must stay within about three of them on ordinary walks."""
+    for seed in (0, 8):
+        sensors, obs, truth = sim.simulate(
+            sim.default_scene(seed=seed, offsets=OFFSETS)
+        )
+        solution = solve(sensors, obs, SolveOptions(reference="top_lidar"))
+        for name, sigma in solution.sigma_offset_s.items():
+            if name == "top_lidar":
+                continue
+            error = solution.offsets[name] - (
+                truth.offsets[name] - truth.offsets["top_lidar"]
+            )
+            assert 0 < sigma < export.WEAK_OFFSET_SIGMA_S, name
+            assert abs(error) <= 3.5 * sigma, (name, error, sigma)
+
+
+def test_weak_offsets_are_reported():
+    sensors, obs, _ = sim.simulate(sim.default_scene(seed=0, offsets=OFFSETS))
+    solution = solve(sensors, obs, SolveOptions(reference="top_lidar"))
+    solution.sigma_offset_s = {**solution.sigma_offset_s, "left_camera": 0.012}
+    by_name = {s.name: s for s in sensors}
+    assert set(export.weak_offsets(solution, by_name)) == {"left_camera"}
+    text = export.report_markdown(solution, sensors, None)
+    assert "sigma offset" in text
+    assert "Weakly observed clock offsets" in text and "`left_camera` (12.0 ms)" in text

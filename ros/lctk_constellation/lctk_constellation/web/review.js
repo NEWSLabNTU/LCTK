@@ -39,11 +39,13 @@ function drawGraph(status) {
 }
 
 function drawSensors(status) {
-  let html = "<tr><th>sensor</th><th>offset</th><th>σ rot</th><th>σ trans</th><th>speed</th><th>incidence</th><th>seen</th></tr>";
+  let html = "<tr><th>sensor</th><th>offset</th><th>σ offset</th><th>σ rot</th><th>σ trans</th><th>speed</th><th>incidence</th><th>seen</th></tr>";
   for (const s of status.sensors) {
     const live = status.live[s.name] || {};
     const fast = live.speed_mps !== undefined && live.speed_mps !== null && live.speed_mps > status.max_speed;
-    html += `<tr><td>${s.name}</td><td>${fmt(s.offset_ms, 1)} ms</td><td>${fmt(s.sigma_rotation_deg, 3)}°</td>` +
+    html += `<tr><td>${s.name}</td><td>${fmt(s.offset_ms, 1)} ms</td>` +
+      `<td class="${s.offset_weak ? "hint" : ""}">${fmt(s.sigma_offset_ms, 1)} ms${s.offset_weak ? " — vary speed" : ""}</td>` +
+      `<td>${fmt(s.sigma_rotation_deg, 3)}°</td>` +
       `<td>${fmt(s.sigma_translation_m * 1000, 1)} mm</td>` +
       `<td class="${fast ? "hint" : ""}">${fmt(live.speed_mps)} m/s${fast ? " — slow down" : ""}</td>` +
       `<td>${fmt(live.incidence_deg, 0)}°</td><td>${s.observations}</td></tr>`;

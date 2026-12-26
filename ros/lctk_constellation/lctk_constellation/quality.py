@@ -291,6 +291,7 @@ def score(solution: dict, truth: dict) -> dict[str, dict[str, float]]:
             "sigma_translation_m": float(
                 solution["sigma_translation_m"].get(name, 0.0)
             ),
+            "sigma_offset_s": float(solution.get("sigma_offset_s", {}).get(name, 0.0)),
         }
     return out
 
