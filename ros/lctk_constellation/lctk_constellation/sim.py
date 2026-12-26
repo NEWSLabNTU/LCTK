@@ -53,6 +53,7 @@ class Noise:
     lidar_normal: float = 0.01
     pixel: float = 0.5
     outlier_fraction: float = 0.0
+    outlier_kinds: tuple[str, ...] = ("lidar", "camera")  # which sensors get outliers
     max_incidence_deg: float = 60.0
     # Ring quantisation: a sparse LiDAR's centre estimate is biased across its rings by
     # up to +-ring_bias of one ring gap, depending on where the rings cross the board.
@@ -357,7 +358,10 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                     n = normal + rng.normal(0, noise.lidar_normal, 3)
                     n /= np.linalg.norm(n)
                     normal_cov = noise.lidar_normal**2 * (np.eye(3) - np.outer(n, n))
-                    if rng.random() < noise.outlier_fraction:
+                    if (
+                        rng.random() < noise.outlier_fraction
+                        and "lidar" in noise.outlier_kinds
+                    ):
                         c = c + rng.uniform(-1.0, 1.0, 3)
                     claims = scene.boards if noise.claim_all_targets else [board]
                     occluded = rng.random() < noise.occlusion_fraction
@@ -399,7 +403,10 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                     if np.any(px < 0) or np.any(px[:, 0] >= w) or np.any(px[:, 1] >= h):
                         continue
                     px = px + rng.normal(0, noise.pixel, px.shape)
-                    if rng.random() < noise.outlier_fraction:
+                    if (
+                        rng.random() < noise.outlier_fraction
+                        and "camera" in noise.outlier_kinds
+                    ):
                         px = px + rng.uniform(-40, 40, 2)
                     observations.append(
                         CameraObservation(

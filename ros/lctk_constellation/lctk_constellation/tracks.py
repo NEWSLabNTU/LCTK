@@ -76,6 +76,7 @@ class Track:
                     ]
                 )
                 keep = _inliers(self.stamps, raw, self.smooth_window, self.max_gap)
+                self._keep = keep
                 self.dropped = int((~keep).sum())
                 grid, smooth = _smooth(
                     self.stamps[keep], raw[keep], self.smooth_window, self.max_gap
@@ -104,6 +105,7 @@ class Track:
                 pixels = np.array([o.pixels for o in self.observations])
                 raw = pixels.reshape(len(pixels), -1)
                 keep = _inliers(self.stamps, raw, self.smooth_window, self.max_gap)
+                self._keep = keep
                 self.dropped = int((~keep).sum())
                 grid, flat = _smooth(
                     self.stamps[keep], raw[keep], self.smooth_window, self.max_gap
@@ -115,8 +117,18 @@ class Track:
                 }
         return self._arrays
 
+    def inlier_mask(self) -> np.ndarray:
+        """Which observations the prefilter kept (see :func:`_inliers`)."""
+        self.arrays()
+        return self._keep
+
     def normals(self) -> np.ndarray:
-        """Sensor-facing board normal per observation (camera: from PnP)."""
+        """Sensor-facing board normal per observation (camera: from PnP).
+
+        Prefilter rejects are NaN, like a failed PnP: one bad detection would otherwise
+        spike the speed and turn rate read from these, and the speed gate would then
+        drop every sample near it.
+        """
         if not hasattr(self, "_normals"):
             rows = []
             for obs in self.observations:
@@ -129,7 +141,8 @@ class Track:
                     else:
                         n = t[:3, 2]
                         rows.append(-n if np.dot(n, t[:3, 3]) > 0 else n)
-            self._normals = np.asarray(rows)
+            self._normals = np.asarray(rows, dtype=float)
+            self._normals[~self.inlier_mask()] = np.nan
         return self._normals
 
     def angular_rate(self, t: float, window: float = 0.6) -> float:
@@ -168,11 +181,19 @@ class Track:
         turn = np.full(len(times), np.nan)
         if len(times) > 2 * half and len(self.stamps) >= 3:
             valid = self.valid_at(times)
+            # Interpolate across rejected or failed observations, not through them.
+            cs, ns = self.centres(), self.normals()
+            okc = np.all(np.isfinite(cs), axis=1)
+            okn = np.all(np.isfinite(ns), axis=1)
             c = np.column_stack(
-                [np.interp(times, self.stamps, self.centres()[:, i]) for i in range(3)]
+                [np.interp(times, self.stamps[okc], cs[okc, i]) for i in range(3)]
+                if okc.sum() >= 2
+                else [np.full(len(times), np.nan)] * 3
             )
             n = np.column_stack(
-                [np.interp(times, self.stamps, self.normals()[:, i]) for i in range(3)]
+                [np.interp(times, self.stamps[okn], ns[okn, i]) for i in range(3)]
+                if okn.sum() >= 2
+                else [np.full(len(times), np.nan)] * 3
             )
             span = 2 * half * step
             speed[half:-half] = (
@@ -219,7 +240,9 @@ class Track:
         return float(self.stamps[0]), float(self.stamps[-1])
 
     def centres(self) -> np.ndarray:
-        """Board centre per observation, in the sensor frame (camera: from PnP)."""
+        """Board centre per observation, in the sensor frame (camera: from PnP).
+
+        Prefilter rejects are NaN (see :meth:`normals`)."""
         if self._centres is None:
             rows = []
             for obs in self.observations:
@@ -228,7 +251,8 @@ class Track:
                 else:
                     t = obs.board_pose(self.sensor.camera_matrix)
                     rows.append(np.full(3, np.nan) if t is None else t[:3, 3])
-            self._centres = np.asarray(rows)
+            self._centres = np.asarray(rows, dtype=float)
+            self._centres[~self.inlier_mask()] = np.nan
         return self._centres
 
     def _neighbours(self, t: float) -> tuple[int, int, float] | None:

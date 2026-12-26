@@ -64,9 +64,12 @@ def test_outliers_are_rejected():
     )
     solution = solve(sensors, obs, SolveOptions(reference="top_lidar"))
     assert solution.rejected_blocks + solution.stats["dropped_detections"] > 0
+    # Rejected detections must not spike the speed read around them: the speed gate
+    # would then drop every sample near each outlier, and 10% outliers would cost
+    # about half the data. Held to the clean-case bar (phase 2 acceptance).
     for name, (rot, trans, _) in _errors(solution, truth).items():
-        assert rot < 0.2, name
-        assert trans < 0.015, name
+        assert rot < 0.1, name
+        assert trans < 0.01, name
 
 
 def test_collinear_walk_is_flagged():
