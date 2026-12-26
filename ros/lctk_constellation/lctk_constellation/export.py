@@ -140,7 +140,97 @@ def write_all(
         ]
     paths["urdf"] = out / "sensors.urdf.xacro.snippet"
     paths["urdf"].write_text("\n".join(urdf) + "\n")
+    paths["report"] = out / "report.md"
+    paths["report"].write_text(report_markdown(solution, sensors, report))
     return paths
+
+
+def report_markdown(
+    solution: Solution, sensors: list[Sensor], report: Report | None
+) -> str:
+    """A readable account of the solve: poses, offsets, uncertainty, coverage, checks."""
+    by_name = {s.name: s for s in sensors}
+    lines = [
+        "# Constellation calibration report",
+        "",
+        (
+            f"Reference: `{solution.reference}` ({frame_of(by_name[solution.reference])}). "
+            f"{len(solution.samples)} joint samples, {solution.rejected_blocks} residual "
+            "blocks rejected as outliers."
+        ),
+        "",
+        "## Sensors",
+        "",
+        "| sensor | kind | x | y | z | roll | pitch | yaw | clock offset | sigma rot | sigma trans | residual RMS |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    rms = {} if report is None else report.sensor_rms
+    for name in sorted(solution.poses):
+        t = solution.poses[name]
+        roll, pitch, yaw = (np.degrees(v) for v in _rpy(t[:3, :3]))
+        lines.append(
+            f"| {name} | {by_name[name].kind} | {t[0, 3]:+.4f} | {t[1, 3]:+.4f} | {t[2, 3]:+.4f} "
+            f"| {roll:+.3f} | {pitch:+.3f} | {yaw:+.3f} "
+            f"| {solution.offsets.get(name, 0.0) * 1000:+.1f} ms "
+            f"| {solution.sigma_rotation_deg.get(name, 0.0):.3f} deg "
+            f"| {solution.sigma_translation_m.get(name, 0.0) * 1000:.1f} mm "
+            f"| {rms.get(name, float('nan')):.2f} |"
+        )
+    lines += [
+        "",
+        (
+            "Positions in metres and angles in degrees (URDF roll, pitch, yaw), each sensor "
+            "in the reference frame. Residual RMS is in units of the noise model's sigma: "
+            "about 1 means the data fit as well as the noise allows."
+        ),
+    ]
+    if report is not None:
+        lines += [
+            "",
+            "## Coverage per edge",
+            "",
+            "| edge | samples | residual RMS | position spread (m) | normal spread (deg) | warning |",
+            "|---|---|---|---|---|---|",
+        ]
+        for e in report.edges:
+            spread = " / ".join(f"{v:.2f}" for v in e.position_spread_m)
+            normals = " / ".join(f"{v:.1f}" for v in e.normal_spread_deg)
+            lines.append(
+                f"| {e.a} - {e.b} | {e.samples} | {e.rms_a:.2f} / {e.rms_b:.2f} | {spread} "
+                f"| {normals} | {'; '.join(e.degenerate) or 'ok'} |"
+            )
+        if report.loops:
+            lines += [
+                "",
+                "## Loop closure of the pairwise estimates",
+                "",
+                "| loop | rotation | translation |",
+                "|---|---|---|",
+            ]
+            lines += [
+                f"| {' - '.join(lp.cycle)} | {lp.rotation_deg:.3f} deg | {lp.translation_m * 1000:.1f} mm |"
+                for lp in report.loops
+            ]
+        if report.stability is not None:
+            st = report.stability
+            lines += ["", "## Stability between the two halves of the session", ""]
+            lines += [
+                f"- {n}: {st.rotation_deg[n]:.3f} deg, {st.translation_m[n] * 1000:.1f} mm"
+                for n in sorted(st.rotation_deg)
+            ]
+            if st.moved:
+                lines.append(
+                    f"- moved: {', '.join(st.moved)}"
+                    + (f" ({st.note})" if st.note else "")
+                )
+            elif st.note:
+                lines.append(f"- {st.note}")
+            else:
+                lines.append("- no sensor moved")
+        if report.held_out_rms:
+            lines += ["", "## Held-out residual RMS", ""]
+            lines += [f"- {n}: {v:.2f}" for n, v in sorted(report.held_out_rms.items())]
+    return "\n".join(lines) + "\n"
 
 
 def _rpy(r: np.ndarray) -> tuple[float, float, float]:

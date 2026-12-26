@@ -57,6 +57,23 @@ def _render(args) -> int:
     return 0
 
 
+def _score(args) -> int:
+    solution = json.loads(Path(args.solution).read_text())
+    truth = json.loads(Path(args.truth).read_text())
+    worst_ok = True
+    for name, e in quality.score(solution, truth).items():
+        within = e["rotation_deg"] <= 3 * max(e["sigma_rotation_deg"], 1e-6) and e[
+            "translation_m"
+        ] <= 3 * max(e["sigma_translation_m"], 1e-6)
+        worst_ok &= within
+        print(
+            f"  {name:20s} {e['rotation_deg']:.3f} deg  {e['translation_m'] * 1000:.1f} mm  "
+            f"offset error {e['offset_error_s'] * 1000:+.1f} ms  "
+            f"({'within' if within else 'OUTSIDE'} 3 sigma)"
+        )
+    return 0 if worst_ok else 1
+
+
 def _solve(args) -> int:
     sensors_by_name = {}
     obs = []
@@ -90,6 +107,8 @@ def _solve(args) -> int:
     rep = quality.report(solution)
     if args.held_out:
         rep.held_out_rms = quality.held_out(sensors, obs, opts, args.held_out)
+    if args.stability:
+        rep.stability = quality.stability(sensors, obs, opts)
     paths = export.write_all(args.out, solution, sensors, rep, args.parent_frame)
     print(
         f"reference: {solution.reference}  samples: {len(solution.samples)}  "
@@ -135,6 +154,10 @@ def main(argv=None) -> int:
     p.add_argument("--offsets", help='JSON clock offsets, e.g. {"left_camera": -0.04}')
     p.add_argument("--top-ring-spacing-deg", type=float, default=1.33)
     p.set_defaults(func=_render)
+    p = sub.add_parser("score", help="score a solution.json against a truth.json")
+    p.add_argument("solution")
+    p.add_argument("truth")
+    p.set_defaults(func=_score)
     p = sub.add_parser("solve", help="solve one or more observation files")
     p.add_argument("inputs", nargs="+")
     p.add_argument("--out", required=True)
@@ -144,6 +167,11 @@ def main(argv=None) -> int:
     p.add_argument("--max-gap", type=float, default=0.3)
     p.add_argument("--max-speed", type=float, default=0.6)
     p.add_argument("--held-out", type=int, default=0, metavar="FOLDS")
+    p.add_argument(
+        "--stability",
+        action="store_true",
+        help="solve each half of the session and name any sensor that moved",
+    )
     p.set_defaults(func=_solve)
     args = parser.parse_args(argv)
     return args.func(args)

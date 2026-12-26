@@ -35,7 +35,7 @@ from .initialize import (
     estimate_offsets,
     spanning_tree_poses,
 )
-from .observations import CameraObservation, Observation, Sensor
+from .observations import CameraObservation, LidarObservation, Observation, Sensor
 from .tracks import (
     CameraMeasurement,
     Sample,
@@ -66,6 +66,9 @@ class SolveOptions:
     offset_prior_ptp: float = 0.002
     max_offset: float = 0.3
     max_speed: float = 0.6
+    # Detections seen more obliquely than this are dropped: a grazing LiDAR return
+    # smears the plate and grazing corners are poorly localised.
+    max_incidence_deg: float = 70.0
     bin_position: float = 0.05
     bin_angle_deg: float = 5.0
     max_per_bin: int = 2
@@ -454,15 +457,37 @@ def _right_jacobian(phi: np.ndarray) -> np.ndarray:
     )
 
 
+def _drop_grazing(by_name, observations, opts) -> tuple[list[Observation], int]:
+    """Observations whose plate is seen within ``max_incidence_deg`` of head-on."""
+    limit = np.cos(np.radians(opts.max_incidence_deg))
+    kept = []
+    for o in observations:
+        if isinstance(o, LidarObservation):
+            centre, normal = o.centre, o.normal
+        else:
+            pose = o.board_pose(by_name[o.sensor].camera_matrix)
+            if pose is None:
+                kept.append(o)
+                continue
+            centre, normal = pose[:3, 3], pose[:3, 2]
+        if abs(float(normal @ centre)) / max(np.linalg.norm(centre), 1e-9) >= limit:
+            kept.append(o)
+    return kept, len(observations) - len(kept)
+
+
 def _slow_enough(
-    tracks: list[Track], sample: Sample, offsets: dict[str, float], max_speed: float
+    tracks_all: list[Track], sample: Sample, offsets: dict[str, float], max_speed: float
 ) -> bool:
+    # Sensors sharing a hardware clock (PTP) see the board at the same instant, so
+    # motion costs them nothing; the speed limit protects estimated offsets only.
+    ptp = {t.sensor.name: t.sensor.ptp for t in tracks_all}
+    all_ptp = all(ptp.get(name, False) for name in sample.sensors)
     for name in sample.sensors:
-        track = track_for(tracks, name, sample.board, sample.time, offsets[name])
+        track = track_for(tracks_all, name, sample.board, sample.time, offsets[name])
         if track is None:
             return False
         speed = track.speed(sample.time + offsets[name])
-        if np.isfinite(speed) and speed > max_speed:
+        if not all_ptp and np.isfinite(speed) and speed > max_speed:
             return False
     return True
 
@@ -482,7 +507,9 @@ def prepare(
         raise ValueError(f"reference sensor {reference!r} is not in the session")
     # Several per-target detectors may claim one LiDAR cluster: keep the claim whose
     # model fits best, decided per track, before anything is tracked.
+    observations, incidence_dropped = _drop_grazing(by_name, observations, opts)
     observations, identity_report = identity.resolve(observations)
+    identity_report.incidence_dropped = incidence_dropped
     tracks = build_tracks(
         by_name, observations, opts.max_gap, smooth_window=opts.smooth_window
     )
@@ -663,6 +690,7 @@ def _solve_once(
             "residual_blocks": len(blocks),
             "initial_offsets": offsets,
             "dropped_detections": int(sum(getattr(t, "dropped", 0) for t in tracks)),
+            "incidence_dropped": identity_report.incidence_dropped,
             "identity": {
                 "tracks": identity_report.tracks,
                 "decided": identity_report.decided,

@@ -58,3 +58,27 @@ def test_camera_anchor_uses_its_camera_link_entry():
     )
     _check(entries, "top", KIT["top"])
     _check(entries, "front", KIT["front"])
+
+
+def test_patch_joint_writes_every_mapped_sensor(tmp_path):
+    """#15: one solution, every sensor into the kit YAML; the anchor stays untouched."""
+    from lctk_autoware_export.frames import transform_to_entry
+    from lctk_autoware_export.joint import patch_joint
+
+    target = tmp_path / "sensor_kit_calibration.yaml"
+    target.write_text(
+        "# kit calibration\nsensor_kit_base_link:\n  top:\n"
+        + "".join(f"    {k}: {v}\n" for k, v in transform_to_entry(KIT["top"]).items())
+    )
+    solution = {
+        "poses": {n: p.tolist() for n, p in _solution().items()},
+        "kinds": KINDS,
+    }
+    patch_joint(target, solution, "top", "top", {"front": "front", "cam": "cam_link"})
+    import yaml
+
+    kit = yaml.safe_load(target.read_text())["sensor_kit_base_link"]
+    assert set(kit) == {"top", "front", "cam_link"}
+    _check(kit, "front", KIT["front"])
+    _check(kit, "cam_link", KIT["cam_link"])
+    assert "# kit calibration" in target.read_text()

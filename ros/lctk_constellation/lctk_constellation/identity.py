@@ -51,6 +51,7 @@ class IdentityReport:
     ambiguous: int = 0
     dropped_claims: int = 0
     votes: dict = field(default_factory=dict)  # (sensor, track index) -> {board: votes}
+    incidence_dropped: int = 0  # set by the solver's incidence filter
 
 
 def resolve(

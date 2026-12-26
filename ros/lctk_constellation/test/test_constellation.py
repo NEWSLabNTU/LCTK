@@ -184,3 +184,76 @@ def test_targets_that_fit_alike_are_refused_not_guessed():
     assert report.decided == 0
     assert report.ambiguous > 0
     assert not [o for o in kept if isinstance(o, observations.LidarObservation)]
+
+
+def _bump(observations_, sensor, after, rotation_deg=2.0, shift=(0.05, 0.0, 0.0)):
+    """The sensor is knocked at ``after``: later detections come from a moved pose."""
+    delta = geometry.pose(
+        geometry.Rotation.from_rotvec(np.radians([0.0, 0.0, rotation_deg])).as_matrix(),
+        np.array(shift),
+    )
+    inv = geometry.invert(delta)
+    out = []
+    for o in observations_:
+        if (
+            o.sensor == sensor
+            and o.stamp > after
+            and isinstance(o, observations.LidarObservation)
+        ):
+            centre = inv[:3, :3] @ o.centre + inv[:3, 3]
+            normal = inv[:3, :3] @ o.normal
+            o = observations.LidarObservation(
+                o.sensor,
+                o.stamp,
+                o.board,
+                centre,
+                normal,
+                o.fit_residual,
+                o.centre_cov,
+                o.normal_cov,
+            )
+        out.append(o)
+    return out
+
+
+def test_split_half_stability_names_a_bumped_sensor():
+    sensors, obs, _ = sim.simulate(sim.default_scene(seed=4))
+    middle = float(np.median([o.stamp for o in obs]))
+    opts = SolveOptions(reference="top_lidar", estimate_offsets=False)
+    steady = quality.stability(sensors, obs, opts)
+    assert steady.moved == []
+    bumped = quality.stability(sensors, _bump(obs, "front_lidar", middle), opts)
+    assert bumped.moved == ["front_lidar"]
+
+
+def test_grazing_detections_are_dropped():
+    sensors, obs, _ = sim.simulate(sim.default_scene(seed=2))
+    solution = solve(
+        sensors,
+        obs,
+        SolveOptions(
+            reference="top_lidar", estimate_offsets=False, max_incidence_deg=30.0
+        ),
+    )
+    assert solution.stats["incidence_dropped"] > 0
+
+
+def test_score_against_truth(solved, tmp_path):
+    sensors, _, truth, solution = solved
+    data = export.solution_dict(solution, sensors)
+    truth_dict = {
+        "poses": {n: p.tolist() for n, p in truth.poses.items()},
+        "offsets": truth.offsets,
+    }
+    scores = quality.score(data, truth_dict)
+    assert set(scores) == {s.name for s in sensors} - {"top_lidar"}
+    for e in scores.values():
+        assert e["rotation_deg"] < 0.15
+        assert abs(e["offset_error_s"]) < 0.012
+
+
+def test_report_is_written(solved, tmp_path):
+    sensors, _, _, solution = solved
+    paths = export.write_all(tmp_path, solution, sensors, quality.report(solution))
+    text = paths["report"].read_text()
+    assert "## Sensors" in text and "## Coverage per edge" in text

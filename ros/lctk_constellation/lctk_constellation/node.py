@@ -307,7 +307,7 @@ class ConstellationSolver(Node):
             target=self._solve, args=(sensors, snapshot), daemon=True
         ).start()
 
-    def _solve(self, sensors, snapshot):
+    def _solve(self, sensors, snapshot, final: bool = False):
         started = time.monotonic()
         try:
             opts = SolveOptions(reference=self.reference or None)
@@ -320,6 +320,12 @@ class ConstellationSolver(Node):
             )
             solution = solve(sensors, snapshot, opts)
             rep = quality.report(solution)
+            if final:
+                # Once, at the end: two more solves are too slow for the periodic loop.
+                try:
+                    rep.stability = quality.stability(sensors, snapshot, opts)
+                except ValueError as exc:
+                    self.get_logger().warn(f"stability check skipped: {exc}")
             staging = self.output_dir / ".staging"
             for path in export.write_all(staging, solution, sensors, rep).values():
                 os.replace(path, self.output_dir / path.name)
@@ -410,7 +416,7 @@ class ConstellationSolver(Node):
             names = {s.name for s in sensors}
             snapshot = [o for o in self.observations if o.sensor in names]
         if len(snapshot) >= self.min_observations and len(sensors) >= 2:
-            self._solve(sensors, snapshot)
+            self._solve(sensors, snapshot, final=True)
         else:
             with self.lock:
                 self.solving = False
