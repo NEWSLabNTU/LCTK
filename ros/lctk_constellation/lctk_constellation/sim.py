@@ -60,6 +60,13 @@ class Noise:
     ring_bias: float = 0.5
     # Report a covariance with each LiDAR detection, as lidar_board_detector does.
     report_covariance: bool = True
+    # Per-target detectors: every target's detector claims every visible board, with a
+    # fit RMS that grows with the size mismatch. Occlusion spikes the right fit.
+    claim_all_targets: bool = False
+    fit_rms: float = 0.02
+    fit_rms_per_side_m: float = 0.25
+    occlusion_fraction: float = 0.0
+    occlusion_factor: float = 6.0  # enough to make the right model lose that frame
 
 
 @dataclass
@@ -326,17 +333,30 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                     normal_cov = noise.lidar_normal**2 * (np.eye(3) - np.outer(n, n))
                     if rng.random() < noise.outlier_fraction:
                         c = c + rng.uniform(-1.0, 1.0, 3)
-                    observations.append(
-                        LidarObservation(
-                            sensor.name,
-                            stamp,
-                            board.name,
-                            c,
-                            n,
-                            centre_cov=centre_cov if noise.report_covariance else None,
-                            normal_cov=normal_cov if noise.report_covariance else None,
+                    claims = scene.boards if noise.claim_all_targets else [board]
+                    occluded = rng.random() < noise.occlusion_fraction
+                    for target in claims:
+                        rms = noise.fit_rms * abs(
+                            1 + 0.2 * rng.normal()
+                        ) + noise.fit_rms_per_side_m * abs(target.side - board.side)
+                        if occluded and target is board:
+                            rms *= noise.occlusion_factor
+                        observations.append(
+                            LidarObservation(
+                                sensor.name,
+                                stamp,
+                                target.name,
+                                c,
+                                n,
+                                float(rms),
+                                centre_cov=centre_cov
+                                if noise.report_covariance
+                                else None,
+                                normal_cov=normal_cov
+                                if noise.report_covariance
+                                else None,
+                            )
                         )
-                    )
                 else:
                     pts = geometry.transform_points(t_s_b, board.marker_points())
                     k = sensor.camera_matrix
@@ -367,3 +387,31 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
         {s.name: s.offset for s in scene.sensors},
     )
     return scene.sensor_list(), observations, truth
+
+
+def two_board_scene(
+    seed: int = 0,
+    offsets: dict[str, float] | None = None,
+    occlusion_fraction: float = 0.0,
+) -> Scene:
+    """Two people walking two boards of different sizes in front of the default rig.
+
+    Every LiDAR runs one detector per target, so each visible board is claimed by
+    both detectors; identity has to come from which model fits better.
+    """
+    scene = default_scene(seed=seed, offsets=offsets)
+    small = SimBoard("small_board", 0.6, 0.5)
+    large = SimBoard("large_board", 0.9, 0.75)
+    second = Trajectory(
+        np.array(
+            [[8.0, 3.0], [5.5, 0.5], [7.5, -2.5], [5.0, -4.0], [8.5, -0.5], [6.0, 3.5]]
+        ),
+        start=scene.trajectories["board"].start,
+    )
+    scene.boards = [small, large]
+    scene.trajectories = {
+        "small_board": scene.trajectories["board"],
+        "large_board": second,
+    }
+    scene.noise = Noise(claim_all_targets=True, occlusion_fraction=occlusion_fraction)
+    return scene

@@ -28,7 +28,7 @@ from scipy.optimize import least_squares
 from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation
 
-from . import geometry
+from . import geometry, identity
 from .initialize import (
     align_offsets,
     estimate_edges,
@@ -480,6 +480,9 @@ def prepare(
     reference = opts.reference or min(by_name)
     if reference not in by_name:
         raise ValueError(f"reference sensor {reference!r} is not in the session")
+    # Several per-target detectors may claim one LiDAR cluster: keep the claim whose
+    # model fits best, decided per track, before anything is tracked.
+    observations, identity_report = identity.resolve(observations)
     tracks = build_tracks(
         by_name, observations, opts.max_gap, smooth_window=opts.smooth_window
     )
@@ -527,6 +530,7 @@ def prepare(
         poses,
         front,
         [boards[i] for i in keep],
+        identity_report,
     )
 
 
@@ -580,9 +584,18 @@ def _solve_once(
     warm_poses: dict[str, np.ndarray] | None = None,
     fixed: bool = False,
 ) -> Solution:
-    by_name, reference, tracks, offsets, samples, edges, poses, front, boards = prepare(
-        sensors, observations, opts, warm_poses
-    )
+    (
+        by_name,
+        reference,
+        tracks,
+        offsets,
+        samples,
+        edges,
+        poses,
+        front,
+        boards,
+        identity_report,
+    ) = prepare(sensors, observations, opts, warm_poses)
     problem = _Problem(
         by_name,
         tracks,
@@ -650,5 +663,11 @@ def _solve_once(
             "residual_blocks": len(blocks),
             "initial_offsets": offsets,
             "dropped_detections": int(sum(getattr(t, "dropped", 0) for t in tracks)),
+            "identity": {
+                "tracks": identity_report.tracks,
+                "decided": identity_report.decided,
+                "ambiguous": identity_report.ambiguous,
+                "dropped_claims": identity_report.dropped_claims,
+            },
         },
     )

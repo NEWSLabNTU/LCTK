@@ -49,7 +49,11 @@ def test_the_graph_covers_every_lidar_and_camera_with_camera_info():
     pipeline = parse_config(str(MULTI))
     graph = constellation_graph(pipeline)
     topics = {d["topic"] for lidar in graph["lidars"] for d in lidar["detections"]}
-    assert topics <= {d.output_topic for d in pipeline.lidar_board_detectors}
+    detector_namespaces = {
+        d.output_topic.rpartition("/")[0] for d in pipeline.lidar_board_detectors
+    }
+    assert {t.rpartition("/")[0] for t in topics} <= detector_namespaces
+    assert all(t.endswith("/board_observation") for t in topics)
     assert {lidar["name"] for lidar in graph["lidars"]} == set(pipeline.lidars)
     assert {c["name"] for c in graph["cameras"]} == set(pipeline.cameras)
     for camera in graph["cameras"]:

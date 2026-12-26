@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 import rclpy
 from geometry_msgs.msg import TransformStamped
+from lctk_interfaces.msg import BoardObservation
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import (
@@ -39,7 +40,7 @@ from rclpy.qos import (
 from sensor_msgs.msg import CameraInfo
 from std_msgs.msg import String
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
-from vision_msgs.msg import Detection2DArray, Detection3DArray
+from vision_msgs.msg import Detection2DArray
 
 from . import export, geometry, observations, quality
 from .observations import CameraObservation, Sensor, lidar_observation_from_pose
@@ -127,10 +128,12 @@ def camera_observations(
 
 
 def lidar_observation(sensor: str, board: str, msg):
-    if not msg.detections or not msg.detections[0].results:
-        return None
-    result = msg.detections[0].results[0]
-    pose = result.pose.pose
+    """A LiDAR observation from a ``BoardObservation``.
+
+    Its stamp is already the mean time of the board's own points when the cloud
+    carried point times, which is the instant the board was where it was fitted.
+    """
+    pose = msg.pose.pose
     q = np.array(
         [pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w]
     )
@@ -146,7 +149,8 @@ def lidar_observation(sensor: str, board: str, msg):
         _stamp(msg.header),
         board,
         t,
-        pose_cov=np.asarray(result.pose.covariance, dtype=float),
+        fit_residual=float(msg.fit_rms_m),
+        pose_cov=np.asarray(msg.pose.covariance, dtype=float),
     )
 
 
@@ -183,7 +187,7 @@ class ConstellationSolver(Node):
             for det in lidar["detections"]:
                 self._subs.append(
                     self.create_subscription(
-                        Detection3DArray,
+                        BoardObservation,
                         det["topic"],
                         self._lidar_callback(name, det["board"]),
                         reliable,

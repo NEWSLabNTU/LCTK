@@ -17,7 +17,7 @@ use calibration_target_detector::{
     TargetSquarePlaneObservation,
 };
 use geometry_msgs::msg::{Point, Pose, PoseWithCovariance, Quaternion, Vector3 as GeomVector3};
-use lctk_interfaces::msg::CalibrationTargetIdentity;
+use lctk_interfaces::msg::{BoardObservation, CalibrationTargetIdentity};
 use nalgebra as na;
 use rclrs::{MandatoryParameter, ParameterRange, PublisherOptions, SubscriptionOptions, *};
 use sensor_msgs::msg::{PointCloud2, PointField};
@@ -384,6 +384,7 @@ struct CallbackContext<'a> {
     estimator: &'a Arc<TargetPoseEstimator>,
     detector_config: &'a DetectorConfig,
     publisher: &'a Publisher<Detection3DArray>,
+    observation_publisher: &'a Publisher<BoardObservation>,
     plane_inliers: &'a Publisher<PointCloud2>,
     bbox_params: &'a Option<BBoxParameters>,
     board_debug_publishers: &'a Option<BoardDebugPublishers>,
@@ -627,6 +628,7 @@ impl BBoxParameters {
 pub struct CalibrationBoardLocatorNode {
     _node: Node,
     _detection_publisher: Publisher<Detection3DArray>,
+    _observation_publisher: Publisher<BoardObservation>,
     _pointcloud_subscription: Subscription<PointCloud2>,
     // Plane inliers are review evidence and stay available even when the
     // other debug publishers are disabled.
@@ -835,6 +837,17 @@ impl CalibrationBoardLocatorNode {
         let detection_publisher = node.create_publisher(detection_pub_opts)?;
         let detection_publisher_shared = Arc::clone(&detection_publisher);
 
+        // Constellation: the same fit with the measurements the joint solve and LiDAR
+        // identity need (fit RMS, extent, per-point time). Pinned RELIABLE like the
+        // detections, for the same reason.
+        let mut observation_pub_opts = PublisherOptions::new("board_observation");
+        observation_pub_opts.qos = QoSProfile {
+            history: QoSHistoryPolicy::KeepLast { depth: 10 },
+            ..QoSProfile::default()
+        };
+        let observation_publisher = node.create_publisher(observation_pub_opts)?;
+        let observation_publisher_shared = Arc::clone(&observation_publisher);
+
         // Announce the complete Target Identity, not a process-global frame
         // convention. Relative routing lets each generated observer have one
         // unambiguous identity topic.
@@ -979,6 +992,7 @@ impl CalibrationBoardLocatorNode {
                 estimator: &estimator_for_thread,
                 detector_config: &detector_config_for_thread,
                 publisher: &detection_publisher_shared,
+                observation_publisher: &observation_publisher_shared,
                 plane_inliers: &plane_inliers_for_thread,
                 bbox_params: &bbox_params_for_callback,
                 board_debug_publishers: &board_debug_shared,
@@ -1049,6 +1063,7 @@ impl CalibrationBoardLocatorNode {
         Ok(Self {
             _node: node,
             _detection_publisher: detection_publisher,
+            _observation_publisher: observation_publisher,
             _pointcloud_subscription: pointcloud_subscription,
             _plane_inliers_publisher: plane_inliers_publisher,
             _board_debug_publishers: board_debug_publishers,
@@ -1127,6 +1142,7 @@ impl CalibrationBoardLocatorNode {
             estimator,
             detector_config,
             publisher,
+            observation_publisher,
             plane_inliers,
             bbox_params,
             board_debug_publishers,
@@ -1178,8 +1194,8 @@ impl CalibrationBoardLocatorNode {
             processing_duration.as_millis()
         );
 
-        let detection_array = match result {
-            Ok(detection_array) => detection_array,
+        let (detection_array, observation) = match result {
+            Ok(output) => output,
             Err(e) => {
                 log_warn!(LOGGER_NAME, "Failed to process point cloud: {e}");
                 return;
@@ -1188,6 +1204,11 @@ impl CalibrationBoardLocatorNode {
 
         if let Err(e) = publisher.publish(detection_array) {
             log_warn!(LOGGER_NAME, "Failed to publish detection: {e}");
+        }
+        if let Some(observation) = observation {
+            if let Err(e) = observation_publisher.publish(observation) {
+                log_warn!(LOGGER_NAME, "Failed to publish board observation: {e}");
+            }
         }
     }
 
@@ -1202,7 +1223,7 @@ impl CalibrationBoardLocatorNode {
         plane_inliers: &Publisher<PointCloud2>,
         bbox_free_cfg: &Option<Arc<bbox_free::BboxFreeRaw>>,
         background_state: &Arc<std::sync::Mutex<Option<bbox_free::BackgroundState>>>,
-    ) -> Result<Detection3DArray> {
+    ) -> Result<(Detection3DArray, Option<BoardObservation>)> {
         let points = Self::convert_pointcloud2_to_points(msg)?;
         log_debug!(
             LOGGER_NAME,
@@ -1249,11 +1270,15 @@ impl CalibrationBoardLocatorNode {
             )?,
         };
         let Some(selected) = selected else {
-            return Ok(Detection3DArray {
-                header: msg.header.clone(),
-                detections: Vec::new(),
-            });
+            return Ok((
+                Detection3DArray {
+                    header: msg.header.clone(),
+                    detections: Vec::new(),
+                },
+                None,
+            ));
         };
+        let selected_points = selected.points.clone();
 
         let evidence_points = if detector_config.voxel_downsample_enabled {
             let downsampled = Self::voxel_downsample(
@@ -1275,13 +1300,17 @@ impl CalibrationBoardLocatorNode {
         };
 
         if evidence_points.is_empty() {
-            return Ok(Detection3DArray {
-                header: msg.header.clone(),
-                detections: Vec::new(),
-            });
+            return Ok((
+                Detection3DArray {
+                    header: msg.header.clone(),
+                    detections: Vec::new(),
+                },
+                None,
+            ));
         }
 
         let estimate = estimator.estimate(selected.observation, evidence_points.clone());
+        let mut observation = None;
         let detection = match estimate {
             TargetPoseEstimate::Detected(detection) => {
                 log_info!(
@@ -1330,12 +1359,20 @@ impl CalibrationBoardLocatorNode {
                         Self::create_target_markers(target, detection.pose, &msg.header, "", 0)?;
                     debug_pubs.board_marker.publish(markers)?;
                 }
-                Some(Self::convert_target_detection_to_detection3d(
+                let detection3d = Self::convert_target_detection_to_detection3d(
                     target,
                     &detection,
                     &evidence_points,
                     &msg.header,
-                )?)
+                )?;
+                observation = Some(Self::board_observation(
+                    target,
+                    &detection3d,
+                    &evidence_points,
+                    &selected_points,
+                    msg,
+                )?);
+                Some(detection3d)
             }
             TargetPoseEstimate::Rejected(rejection) => {
                 Self::log_rejection(&rejection.reason, &rejection.target_identity);
@@ -1346,10 +1383,13 @@ impl CalibrationBoardLocatorNode {
             }
         };
 
-        Ok(Detection3DArray {
-            header: msg.header.clone(),
-            detections: detection.into_iter().collect(),
-        })
+        Ok((
+            Detection3DArray {
+                header: msg.header.clone(),
+                detections: detection.into_iter().collect(),
+            },
+            observation,
+        ))
     }
 
     /// Crop-box-free Stage 1: return one target-neutral square/plane
@@ -1746,6 +1786,172 @@ impl CalibrationBoardLocatorNode {
                 evidence.termination
             ),
         }
+    }
+
+    /// Constellation: the fitted board with fit RMS, in-plane extent and the mean time
+    /// of its own points. The pose and covariance are the Detection3D's, unchanged.
+    fn board_observation(
+        target: &ValidatedTarget,
+        detection3d: &Detection3D,
+        evidence_points: &[na::Point3<f64>],
+        selected_points: &[na::Point3<f64>],
+        msg: &PointCloud2,
+    ) -> Result<BoardObservation> {
+        let pose_with_cov = detection3d.results[0].pose.clone();
+        let p = &pose_with_cov.pose;
+        let centre = na::Point3::new(p.position.x, p.position.y, p.position.z);
+        let rotation = na::UnitQuaternion::from_quaternion(na::Quaternion::new(
+            p.orientation.w,
+            p.orientation.x,
+            p.orientation.y,
+            p.orientation.z,
+        ));
+        let axes = rotation.to_rotation_matrix();
+        let mut normal = axes.matrix().column(2).into_owned();
+        if normal.dot(&centre.coords) > 0.0 {
+            normal = -normal;
+        }
+
+        let posed = target.posed(na::Isometry3::from_parts(
+            na::Translation3::from(centre.coords),
+            rotation,
+        ));
+        let squared: Vec<f64> = posed
+            .closest_points(evidence_points.iter())
+            .into_iter()
+            .map(|c| (c.input - c.closest).norm_squared())
+            .collect();
+        let fit_rms_m = if squared.is_empty() {
+            f64::NAN
+        } else {
+            (squared.iter().sum::<f64>() / squared.len() as f64).sqrt()
+        };
+
+        let extent = |axis: na::Vector3<f64>| -> f64 {
+            let mut along: Vec<f64> = selected_points
+                .iter()
+                .map(|q| (q - centre).dot(&axis))
+                .collect();
+            if along.len() < 2 {
+                return 0.0;
+            }
+            along.sort_by(|a, b| a.total_cmp(b));
+            let at = |f: f64| along[((along.len() - 1) as f64 * f).round() as usize];
+            at(0.98) - at(0.02)
+        };
+        let extent_x_m = extent(axes.matrix().column(0).into_owned());
+        let extent_y_m = extent(axes.matrix().column(1).into_owned());
+
+        let mut header = msg.header.clone();
+        let (point_time_valid, point_time_spread_s) = match Self::board_point_times(
+            msg,
+            &centre,
+            &axes,
+            target.plate().side_um as f64 / 1_000_000.0,
+        ) {
+            Some(times) if !times.is_empty() => {
+                let mean = times.iter().sum::<f64>() / times.len() as f64;
+                let lo = times.iter().cloned().fold(f64::INFINITY, f64::min);
+                let hi = times.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                let stamp =
+                    msg.header.stamp.sec as f64 + msg.header.stamp.nanosec as f64 * 1e-9 + mean;
+                header.stamp.sec = stamp.floor() as i32;
+                header.stamp.nanosec =
+                    ((stamp - stamp.floor()) * 1e9).round().min(999_999_999.0) as u32;
+                (true, hi - lo)
+            }
+            _ => (false, 0.0),
+        };
+
+        Ok(BoardObservation {
+            header,
+            target: identity_message(target.identity()),
+            pose: pose_with_cov.clone(),
+            centre: Point {
+                x: centre.x,
+                y: centre.y,
+                z: centre.z,
+            },
+            normal: GeomVector3 {
+                x: normal.x,
+                y: normal.y,
+                z: normal.z,
+            },
+            fit_rms_m,
+            point_count: evidence_points.len() as u32,
+            extent_x_m,
+            extent_y_m,
+            point_time_valid,
+            point_time_spread_s,
+        })
+    }
+
+    /// Times of the raw returns on the fitted plate, in seconds relative to the cloud stamp.
+    ///
+    /// The selected evidence may be voxel-reduced, so instead of matching those points
+    /// the raw cloud is scanned for returns within 5 cm of the fitted plane and inside
+    /// the plate outline plus 5 cm. Recognised time fields: `time_stamp` (UINT32
+    /// nanoseconds, Nebula), `t` (UINT32 nanoseconds, Ouster) and `time` (FLOAT32
+    /// seconds, velodyne_pointcloud), all relative to the header stamp. `None` without a
+    /// time field or with fewer than ten plate returns, so a time is never guessed.
+    fn board_point_times(
+        msg: &PointCloud2,
+        centre: &na::Point3<f64>,
+        axes: &na::Rotation3<f64>,
+        side_m: f64,
+    ) -> Option<Vec<f64>> {
+        const PF_UINT32: u8 = 6;
+        const PF_FLOAT32: u8 = 7;
+        const MARGIN_M: f64 = 0.05;
+        let field = msg.fields.iter().find(|f| {
+            matches!(
+                (f.name.as_str(), f.datatype),
+                ("time_stamp", PF_UINT32) | ("t", PF_UINT32) | ("time", PF_FLOAT32)
+            )
+        })?;
+        let coord = |name: &str| msg.fields.iter().find(|f| f.name == name);
+        let (fx, fy, fz) = (coord("x")?, coord("y")?, coord("z")?);
+        let step = msg.point_step as usize;
+        let count = (msg.width as usize) * (msg.height as usize);
+        let (u, v, n) = (
+            axes.matrix().column(0).into_owned(),
+            axes.matrix().column(1).into_owned(),
+            axes.matrix().column(2).into_owned(),
+        );
+        let half = side_m / 2.0 + MARGIN_M;
+        let mut times = Vec::new();
+        for i in 0..count {
+            let base = i * step;
+            let read_axis = |f: &PointField| {
+                Self::read_coord(
+                    &msg.data,
+                    base + f.offset as usize,
+                    f.datatype,
+                    msg.is_bigendian,
+                )
+                .ok()
+            };
+            let (Some(x), Some(y), Some(z)) = (read_axis(fx), read_axis(fy), read_axis(fz)) else {
+                continue;
+            };
+            let d = na::Vector3::new(x as f64, y as f64, z as f64) - centre.coords;
+            if d.dot(&n).abs() > MARGIN_M || d.dot(&u).abs() > half || d.dot(&v).abs() > half {
+                continue;
+            }
+            let at = base + field.offset as usize;
+            let bytes: [u8; 4] = msg.data.get(at..at + 4)?.try_into().ok()?;
+            let raw = if msg.is_bigendian {
+                u32::from_be_bytes(bytes)
+            } else {
+                u32::from_le_bytes(bytes)
+            };
+            times.push(if field.datatype == PF_UINT32 {
+                raw as f64 * 1e-9
+            } else {
+                f32::from_bits(raw) as f64
+            });
+        }
+        (times.len() >= 10).then_some(times)
     }
 
     fn convert_pointcloud2_to_points(msg: &PointCloud2) -> Result<Vec<na::Point3<f64>>> {

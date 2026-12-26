@@ -168,6 +168,11 @@ def build_node_plan(pipeline: PipelineConfig, settings: RunSettings) -> list[Pla
     return entries
 
 
+def _sibling_topic(topic: str, leaf: str) -> str:
+    prefix, separator, _ = topic.rpartition("/")
+    return f"{prefix}/{leaf}" if separator else leaf
+
+
 def constellation_graph(pipeline: PipelineConfig) -> dict:
     """The JSON graph the Constellation solver reads: every detector output in the session.
 
@@ -188,7 +193,12 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
         board = board_of_file[detector.target_config]
         entries = lidars.setdefault(detector.lidar_name, [])
         if all(e["board"] != board for e in entries):
-            entries.append({"topic": detector.output_topic, "board": board})
+            entries.append(
+                {
+                    "topic": _sibling_topic(detector.output_topic, "board_observation"),
+                    "board": board,
+                }
+            )
     cameras = []
     for locator in pipeline.aruco_locators:
         image = locator.image_topic

@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 import pytest
-from lctk_constellation import export, geometry, observations, quality, sim
+from lctk_constellation import export, geometry, identity, observations, quality, sim
 from lctk_constellation.solve import SolveOptions, solve
 
 OFFSETS = {"front_lidar": 0.08, "left_camera": -0.12, "right_camera": 0.15}
@@ -135,3 +135,52 @@ def test_pose_covariance_becomes_centre_and_normal_covariance():
     # The board normal is +z here: a rotation about x tilts it along y, one about y
     # along x, and one about z leaves it where it is.
     np.testing.assert_allclose(np.diag(obs.normal_cov), [2e-3, 1e-3, 0.0], atol=1e-12)
+
+
+def _true_board(truth_scene, obs):
+    """The board a LiDAR claim really came from: the nearest true board at its time."""
+    sensor = next(s for s in truth_scene.sensors if s.name == obs.sensor)
+    inv = geometry.invert(sensor.pose)
+    t = obs.stamp - sensor.offset
+    distances = {
+        name: np.linalg.norm((inv @ traj.pose(t))[:3, 3] - obs.centre)
+        for name, traj in truth_scene.trajectories.items()
+    }
+    return min(distances, key=distances.get)
+
+
+@pytest.mark.parametrize("occlusion", [0.0, 0.25])
+def test_lidar_identity_follows_the_better_fitting_target(occlusion):
+    """Two boards, every per-target detector claims every cluster (#28, #31).
+
+    With a quarter of the frames occluded badly enough that the right model loses
+    them, no kept claim may name the wrong board: an identity never flips.
+    """
+    scene = sim.two_board_scene(seed=3, occlusion_fraction=occlusion)
+    _, obs, _ = sim.simulate(scene)
+    kept, report = identity.resolve(obs)
+    lidar = [o for o in kept if isinstance(o, observations.LidarObservation)]
+    assert report.decided > 0
+    assert lidar
+    wrong = [o for o in lidar if o.board != _true_board(scene, o)]
+    assert not wrong, f"{len(wrong)} of {len(lidar)} kept claims name the wrong board"
+
+
+def test_two_boards_solve_accurately():
+    sensors, obs, truth = sim.simulate(
+        sim.two_board_scene(seed=3, occlusion_fraction=0.25)
+    )
+    solution = solve(sensors, obs, SolveOptions(reference="top_lidar"))
+    for name, (rot, trans, _) in _errors(solution, truth).items():
+        assert rot < 0.15, name
+        assert trans < 0.012, name
+
+
+def test_targets_that_fit_alike_are_refused_not_guessed():
+    scene = sim.two_board_scene(seed=3)
+    scene.noise.fit_rms_per_side_m = 0.0  # both models fit every cluster equally well
+    _, obs, _ = sim.simulate(scene)
+    kept, report = identity.resolve(obs)
+    assert report.decided == 0
+    assert report.ambiguous > 0
+    assert not [o for o in kept if isinstance(o, observations.LidarObservation)]

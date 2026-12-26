@@ -14,6 +14,7 @@
   <depend>std_msgs</depend>
   <depend>tf2_ros_py</depend>
   <depend>lctk_target</depend>
+  <depend>lctk_interfaces</depend>
   <depend>python3-opencv</depend>
   <depend>python3-numpy</depend>
   <depend>python3-scipy</depend>
