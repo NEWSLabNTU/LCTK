@@ -91,3 +91,8 @@ def kabsch(
 def transform_points(t: np.ndarray, points: np.ndarray) -> np.ndarray:
     """Apply a 4x4 pose to rows of 3D points."""
     return points @ t[:3, :3].T + t[:3, 3]
+
+
+def skew(v: np.ndarray) -> np.ndarray:
+    """Cross-product matrix: ``skew(a) @ b == np.cross(a, b)``."""
+    return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])

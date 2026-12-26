@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 import rclpy
 from geometry_msgs.msg import TransformStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import (
     DurabilityPolicy,
@@ -128,7 +129,8 @@ def camera_observations(
 def lidar_observation(sensor: str, board: str, msg):
     if not msg.detections or not msg.detections[0].results:
         return None
-    pose = msg.detections[0].results[0].pose.pose
+    result = msg.detections[0].results[0]
+    pose = result.pose.pose
     q = np.array(
         [pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w]
     )
@@ -139,7 +141,13 @@ def lidar_observation(sensor: str, board: str, msg):
     ):
         return None
     t = geometry.from_quaternion(q / np.linalg.norm(q), p)
-    return lidar_observation_from_pose(sensor, _stamp(msg.header), board, t)
+    return lidar_observation_from_pose(
+        sensor,
+        _stamp(msg.header),
+        board,
+        t,
+        pose_cov=np.asarray(result.pose.covariance, dtype=float),
+    )
 
 
 class ConstellationSolver(Node):
@@ -409,7 +417,8 @@ def main(args=None):
     node = ConstellationSolver()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
+        # Ctrl-C, or launch shutting the context down on SIGINT: both end the run.
         pass
     finally:
         node.final_solve()

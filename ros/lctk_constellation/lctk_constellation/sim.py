@@ -31,6 +31,8 @@ class SimSensor:
     max_range: float = 25.0
     camera_matrix: np.ndarray | None = None
     image_size: tuple[int, int] = (1280, 720)
+    # Vertical spacing of a spinning LiDAR's rings; 0 for a dense (solid-state) sensor.
+    ring_spacing_deg: float = 0.0
 
 
 @dataclass
@@ -52,6 +54,12 @@ class Noise:
     pixel: float = 0.5
     outlier_fraction: float = 0.0
     max_incidence_deg: float = 60.0
+    # Ring quantisation: a sparse LiDAR's centre estimate is biased across its rings by
+    # up to +-ring_bias of one ring gap, depending on where the rings cross the board.
+    # The bias is a smooth function of elevation, so it is systematic, not white.
+    ring_bias: float = 0.5
+    # Report a covariance with each LiDAR detection, as lidar_board_detector does.
+    report_covariance: bool = True
 
 
 @dataclass
@@ -177,6 +185,8 @@ def default_scene(
     offsets: dict[str, float] | None = None,
     outlier_fraction: float = 0.0,
     collinear: bool = False,
+    top_ring_spacing_deg: float = 0.0,
+    report_covariance: bool = True,
 ) -> Scene:
     """Two LiDARs and two cameras on a vehicle, one 0.6 m board walked in front of it."""
     offsets = {} if offsets is None else offsets
@@ -190,6 +200,7 @@ def default_scene(
             offsets.get("top_lidar", 0.0),
             fov_v_deg=40.0,
             max_range=30.0,
+            ring_spacing_deg=top_ring_spacing_deg,
         ),
         SimSensor(
             "front_lidar",
@@ -250,9 +261,16 @@ def default_scene(
         sensors,
         [board],
         {"board": traj},
-        Noise(outlier_fraction=outlier_fraction),
+        Noise(outlier_fraction=outlier_fraction, report_covariance=report_covariance),
         seed,
     )
+
+
+def _across_rings(centre: np.ndarray) -> np.ndarray:
+    """Unit vector perpendicular to the ray, in its vertical plane (sensor z up)."""
+    ray = centre / np.linalg.norm(centre)
+    up = np.array([0.0, 0.0, 1.0]) - ray[2] * ray
+    return up / np.linalg.norm(up)
 
 
 def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth]:
@@ -290,12 +308,34 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                 if sensor.kind == "lidar":
                     sigma = noise.lidar_centre + noise.lidar_centre_per_m * rng_m
                     c = centre + rng.normal(0, sigma, 3)
+                    centre_cov = sigma**2 * np.eye(3)
+                    if sensor.ring_spacing_deg > 0:
+                        spacing = np.radians(sensor.ring_spacing_deg)
+                        gap = spacing * rng_m
+                        up = _across_rings(centre)
+                        phase = np.radians(el) / spacing
+                        bias = (
+                            noise.ring_bias * gap * 2 * (phase - np.floor(phase) - 0.5)
+                        )
+                        c = c + bias * up
+                        centre_cov = centre_cov + (
+                            (noise.ring_bias * gap) ** 2 / 3
+                        ) * np.outer(up, up)
                     n = normal + rng.normal(0, noise.lidar_normal, 3)
                     n /= np.linalg.norm(n)
+                    normal_cov = noise.lidar_normal**2 * (np.eye(3) - np.outer(n, n))
                     if rng.random() < noise.outlier_fraction:
                         c = c + rng.uniform(-1.0, 1.0, 3)
                     observations.append(
-                        LidarObservation(sensor.name, stamp, board.name, c, n)
+                        LidarObservation(
+                            sensor.name,
+                            stamp,
+                            board.name,
+                            c,
+                            n,
+                            centre_cov=centre_cov if noise.report_covariance else None,
+                            normal_cov=normal_cov if noise.report_covariance else None,
+                        )
                     )
                 else:
                     pts = geometry.transform_points(t_s_b, board.marker_points())

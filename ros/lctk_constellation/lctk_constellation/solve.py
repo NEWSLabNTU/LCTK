@@ -54,6 +54,13 @@ class SolveOptions:
     sample_step: float = 0.1
     sigma_centre: float = 0.02
     sigma_normal: float = 0.03
+    # Weight each LiDAR detection by the covariance its detector reported, when every
+    # detection of a track carries one. The floors keep a near-singular ICP covariance
+    # (a well-fitted direction reported as exact) from dominating the solve.
+    use_detection_covariance: bool = True
+    covariance_scale: float = 1.0
+    sigma_centre_floor: float = 0.005
+    sigma_normal_floor: float = 0.005
     sigma_pixel: float = 1.0
     offset_prior: float = 0.2
     offset_prior_ptp: float = 0.002
@@ -219,6 +226,9 @@ class _Problem:
                 )
                 if track is not None:
                     per_track[id(track)].append((i, s.time))
+        if opts.use_detection_covariance:
+            for track in track_ids.values():
+                _add_whitening(track, opts)
         row = 0
         self.groups: list[_Group] = []
         for key, items in per_track.items():
@@ -292,12 +302,23 @@ class _Problem:
             n = g.track.interp("normal", tq)
             n /= np.linalg.norm(n, axis=1, keepdims=True)
             pred_n = r_sb @ self.front
-            r = np.hstack(
-                [
-                    (t_sb - c) / self.opts.sigma_centre,
-                    (pred_n - n) / self.opts.sigma_normal,
-                ]
-            )
+            arr = g.track.arrays()
+            if "w_centre" in arr:
+                wc = g.track.interp("w_centre", tq)
+                wn = g.track.interp("w_normal", tq)
+                r = np.hstack(
+                    [
+                        np.einsum("kij,kj->ki", wc, t_sb - c),
+                        np.einsum("kij,kj->ki", wn, pred_n - n),
+                    ]
+                )
+            else:
+                r = np.hstack(
+                    [
+                        (t_sb - c) / self.opts.sigma_centre,
+                        (pred_n - n) / self.opts.sigma_normal,
+                    ]
+                )
         else:
             pts = g.track.arrays()["board_points"]
             cam = np.einsum("kij,pj->kpi", r_sb, pts) + t_sb[:, None, :]
@@ -400,6 +421,24 @@ def _covariance(problem: _Problem, x, jac, cost: float) -> tuple[dict, dict]:
         rot[name] = float(np.degrees(np.sqrt(max(np.trace(c[:3, :3]), 0.0))))
         trans[name] = float(np.sqrt(max(np.trace(c[3:, 3:]), 0.0)))
     return rot, trans
+
+
+def _whitening(cov: np.ndarray, scale: float, floor: float) -> np.ndarray:
+    """Inverse Cholesky factors ``W`` with ``W (scale*cov + floor^2 I) W^T = I``."""
+    full = scale * cov + floor**2 * np.eye(3)
+    return np.linalg.inv(np.linalg.cholesky(full))
+
+
+def _add_whitening(track: Track, opts: SolveOptions) -> None:
+    arr = track.arrays()
+    if track.kind != "lidar" or "centre_cov" not in arr or "w_centre" in arr:
+        return
+    arr["w_centre"] = _whitening(
+        arr["centre_cov"], opts.covariance_scale, opts.sigma_centre_floor
+    )
+    arr["w_normal"] = _whitening(
+        arr["normal_cov"], opts.covariance_scale, opts.sigma_normal_floor
+    )
 
 
 def _right_jacobian(phi: np.ndarray) -> np.ndarray:

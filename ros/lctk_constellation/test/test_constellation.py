@@ -104,3 +104,34 @@ def test_unconnected_sensor_is_refused():
     lonely = observations.Sensor("lonely", "lidar")
     with pytest.raises(ValueError, match="lonely"):
         solve(sensors + [lonely], obs, SolveOptions(reference="top_lidar"))
+
+
+def test_detection_covariance_handles_sparse_lidar_ring_bias():
+    """A VLP-32C-like ring bias is systematic; weighting by the reported covariance
+    must beat isotropic weighting and keep the errors inside the reported sigma (#152)."""
+    sensors, obs, truth = sim.simulate(
+        sim.default_scene(seed=4, offsets=OFFSETS, top_ring_spacing_deg=1.33)
+    )
+    iso = solve(
+        sensors,
+        obs,
+        SolveOptions(reference="top_lidar", use_detection_covariance=False),
+    )
+    cov = solve(sensors, obs, SolveOptions(reference="top_lidar"))
+    err_iso, err_cov = _errors(iso, truth), _errors(cov, truth)
+    assert sum(e[0] for e in err_cov.values()) < 0.6 * sum(
+        e[0] for e in err_iso.values()
+    )
+    for name, (rot, trans, _) in err_cov.items():
+        assert rot < 2 * cov.sigma_rotation_deg[name], name
+        assert trans < 2 * cov.sigma_translation_m[name], name
+
+
+def test_pose_covariance_becomes_centre_and_normal_covariance():
+    pose = geometry.pose(np.eye(3), np.array([5.0, 0.0, 0.0]))
+    cov = np.diag([1e-4, 4e-4, 9e-4, 1e-3, 2e-3, 3e-3])
+    obs = observations.lidar_observation_from_pose("l", 0.0, "b", pose, pose_cov=cov)
+    np.testing.assert_allclose(obs.centre_cov, np.diag([1e-4, 4e-4, 9e-4]))
+    # The board normal is +z here: a rotation about x tilts it along y, one about y
+    # along x, and one about z leaves it where it is.
+    np.testing.assert_allclose(np.diag(obs.normal_cov), [2e-3, 1e-3, 0.0], atol=1e-12)

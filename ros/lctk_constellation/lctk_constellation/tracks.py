@@ -84,6 +84,22 @@ class Track:
                     smooth[:, 3:], axis=1, keepdims=True
                 )
                 self._arrays = {"grid": grid, "centre": smooth[:, :3], "normal": normal}
+                kept = [o for o, k in zip(self.observations, keep) if k]
+                if kept and all(
+                    o.centre_cov is not None and o.normal_cov is not None for o in kept
+                ):
+                    self._arrays["centre_cov"] = _windowed_mean(
+                        self.stamps[keep],
+                        np.array([o.centre_cov for o in kept]),
+                        grid,
+                        self.smooth_window,
+                    )
+                    self._arrays["normal_cov"] = _windowed_mean(
+                        self.stamps[keep],
+                        np.array([o.normal_cov for o in kept]),
+                        grid,
+                        self.smooth_window,
+                    )
             else:
                 pixels = np.array([o.pixels for o in self.observations])
                 raw = pixels.reshape(len(pixels), -1)
@@ -265,6 +281,24 @@ class Track:
             return float("nan")
         slope = np.polyfit(times[ok], c[ok], 1)[0]
         return float(np.linalg.norm(slope))
+
+
+def _windowed_mean(
+    stamps: np.ndarray, values: np.ndarray, grid: np.ndarray, window: float
+) -> np.ndarray:
+    """Mean of the per-detection matrices within half a window of each grid time.
+
+    A plain mean of covariances stays positive semi-definite, unlike a local
+    polynomial fit. It describes the noise of one detection near that time, the
+    same thing the scalar sigmas describe.
+    """
+    lo = np.searchsorted(stamps, grid - window / 2)
+    hi = np.searchsorted(stamps, grid + window / 2, side="right")
+    near = np.clip(np.searchsorted(stamps, grid), 0, len(stamps) - 1)
+    out = np.empty((len(grid),) + values.shape[1:])
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        out[i] = values[a:b].mean(axis=0) if b > a else values[near[i]]
+    return out
 
 
 def _smooth(

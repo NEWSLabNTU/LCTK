@@ -55,6 +55,10 @@ class LidarObservation:
     centre: np.ndarray
     normal: np.ndarray
     fit_residual: float = float("nan")
+    # Detector-reported 3x3 covariances of the centre and the normal, in the sensor
+    # frame. None when the detector gave none; the solver then uses its scalar sigmas.
+    centre_cov: np.ndarray | None = None
+    normal_cov: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -93,12 +97,33 @@ def lidar_observation_from_pose(
     board: str,
     t_sensor_board: np.ndarray,
     fit_residual: float = float("nan"),
+    pose_cov: np.ndarray | None = None,
 ) -> LidarObservation:
-    """Reduce a fitted LiDAR board pose to centre and sensor-facing normal."""
+    """Reduce a fitted LiDAR board pose to centre and sensor-facing normal.
+
+    ``pose_cov`` is the ROS ``PoseWithCovariance`` 6x6 ``[x, y, z, rx, ry, rz]``, with
+    the rotation a small rotation about the sensor-frame axes. The normal's covariance
+    follows from it: a rotation ``w`` moves the normal by ``w x n``.
+    """
     centre = t_sensor_board[:3, 3].copy()
     normal = geometry.orient_toward_origin(centre, t_sensor_board[:3, 2].copy())
+    centre_cov = normal_cov = None
+    if pose_cov is not None:
+        cov = np.asarray(pose_cov, dtype=float).reshape(6, 6)
+        if np.all(np.isfinite(cov)) and np.trace(cov) > 0:
+            skew = geometry.skew(normal)
+            centre_cov = 0.5 * (cov[:3, :3] + cov[:3, :3].T)
+            normal_cov = skew @ cov[3:, 3:] @ skew.T
+            normal_cov = 0.5 * (normal_cov + normal_cov.T)
     return LidarObservation(
-        sensor, float(stamp), board, centre, normal, float(fit_residual)
+        sensor,
+        float(stamp),
+        board,
+        centre,
+        normal,
+        float(fit_residual),
+        centre_cov,
+        normal_cov,
     )
 
 
@@ -115,6 +140,8 @@ def _encode(obs: Observation) -> dict:
             "centre": obs.centre.tolist(),
             "normal": obs.normal.tolist(),
             "fit_residual": None if np.isnan(obs.fit_residual) else obs.fit_residual,
+            "centre_cov": None if obs.centre_cov is None else obs.centre_cov.tolist(),
+            "normal_cov": None if obs.normal_cov is None else obs.normal_cov.tolist(),
         }
     return {
         "kind": "camera",
@@ -125,6 +152,10 @@ def _encode(obs: Observation) -> dict:
         "board_points": obs.board_points.tolist(),
         "marker_ids": list(obs.marker_ids),
     }
+
+
+def _matrix(value) -> np.ndarray | None:
+    return None if value is None else np.asarray(value, dtype=float).reshape(3, 3)
 
 
 def _decode(data: dict) -> Observation:
@@ -138,6 +169,8 @@ def _decode(data: dict) -> Observation:
             np.asarray(data["centre"], dtype=float),
             np.asarray(data["normal"], dtype=float),
             float("nan") if residual is None else float(residual),
+            _matrix(data.get("centre_cov")),
+            _matrix(data.get("normal_cov")),
         )
     if kind == "camera":
         return CameraObservation(
