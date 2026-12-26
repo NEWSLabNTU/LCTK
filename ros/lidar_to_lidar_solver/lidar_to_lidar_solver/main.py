@@ -24,6 +24,7 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Quaternion, Transform, TransformStamped, Vector3
 from lctk_sync import DetectionPairSource, PairSourceConfig
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from scipy.spatial.transform import Rotation
@@ -489,7 +490,9 @@ def main(args=None):
 
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
+        # SIGINT from launch: rclpy's own handler may already have shut the
+        # context down, hence try_shutdown below.
         pass
     finally:
         # Log final node statistics
@@ -513,7 +516,7 @@ def main(args=None):
             )
 
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":
