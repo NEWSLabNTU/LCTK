@@ -166,6 +166,21 @@ before anything pairwise is retired (#149 gates #17).
   `net.core.rmem_max` snippet the user applies.
 - Running detectors on sensor hosts is future work.
 
+### Observation message (interim, #7)
+
+The joint solver currently reads the detectors' existing outputs and adds no
+message. From a LiDAR it takes `Detection3DArray`: `results[0].pose` is the board
+pose in the sensor frame, its z axis is the plate normal, and the centre and
+normal are derived from it. From a camera it takes `Detection2DArray`: the id is
+`aruco_<n>` and `results[0..3]` hold the corners in rectified pixels. The camera
+model is K from `CameraInfo` with zero distortion. That was enough for phase 2,
+and the pairwise solvers were left untouched.
+
+A dedicated `lctk_interfaces` message is still planned. It becomes necessary
+once the detector reports what the existing fields cannot carry: per-detection
+covariance (#152), fit residual and per-point time (#5), and size-class
+identity evidence (#28). It lands with #5.
+
 ## Review UI
 
 The assisted review page grows into a multi-sensor view: sensor graph with
@@ -213,3 +228,5 @@ Test data comes from a simulator with ground truth:
 | Field validation gates retirement | Simulator accuracy does not prove real-data accuracy |
 | Extend the assisted review page | One UI, existing sync and transport (phases 10–12) |
 | Simulator for test data | Ground truth and repeatable motion scenarios |
+| Phase 2 reads the existing Detection2D/3D outputs; the dedicated observation message waits for #5 | Every field the solve needed already existed; covariance and identity evidence do not, and they arrive with #5 |
+| Clock offsets initialised by rigid path alignment, not speed correlation | It uses the centres and normals together, and it held up where speed profiles were too flat to correlate |
