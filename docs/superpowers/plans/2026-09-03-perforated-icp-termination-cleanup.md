@@ -199,9 +199,9 @@ from solid configurations.
 
 **Files:**
 
-- Update `docs/issues/archive/M-21-icp-stable-pose-exit-unreachable.md` with the resolution and move it to
+- Update `https://github.com/NEWSLabNTU/LCTK/issues/130` with the resolution and move it to
   `docs/issues/archive/` after implementation is verified.
-- Update `docs/issues/README.md` and any active phase/spec documentation that describes the old
+- Update `https://github.com/NEWSLabNTU/LCTK/issues` and any active phase/spec documentation that describes the old
   threshold roles or ArUco ownership.
 - Preserve archived findings as historical records; repair every relative link affected by the
   move.

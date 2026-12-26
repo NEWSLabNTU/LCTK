@@ -123,7 +123,7 @@ preset that never read it.
 run `board_detector.json5`, which selects `detection_mode: bbox` and genuinely reads `bbox.json5`,
 and there was no bbox-mode preset under `config/board/hollow_1000/`. Pointing it at the bbox_free
 preset would have flipped the Stage-1 path of exactly the calibration route
-[M-17](../issues/M-17-initial-pose-rewrite-unverified-bbox-path.md) records as never measured, so
+[M-17](https://github.com/NEWSLabNTU/LCTK/issues/42) records as never measured, so
 `hollow_1000/velodyne_bbox.json5` copies that template minus the four geometry keys the Target
 Definition now owns. `test_hollow_presets_preserve_the_current_sensor_operating_values` compares the
 two files key by key and refuses any key the template lacks, because "only geometry was removed" is
@@ -220,7 +220,7 @@ standing instruction not to re-baseline from implementation output previously ha
 obeyed. The ported generator reproduces the committed golden to 5.8e-16 m from stdlib and json5
 alone.
 
-**Migrating the ICP suite exposed [H-15](../issues/archive/H-15-perforated-icp-applies-correction-backwards.md),
+**Migrating the ICP suite exposed [H-15](https://github.com/NEWSLabNTU/LCTK/issues/66),
 a shipped defect: the perforated ICP applied its Kabsch correction backwards, so every iteration
 moved the board pose away from the observed points.** It dated from W3-C and came from a naming trap
 -- the old crate's correspondence tuples were `(sensor, model)` but its unzipped variables were
@@ -361,7 +361,7 @@ gitignored `bags/TWO_LIDAR_*` (`two_lidar.yaml`), or by design has no recording 
 it in `bbox` mode, via `config/board/hollow_1000/velodyne_bbox.json5` (see "Current implementation
 state" above for why), rather than retuning it onto the bbox-free preset. That means the one
 runnable example a first real-data check would reach for exercises exactly the Stage-1 path
-[M-17](../issues/M-17-initial-pose-rewrite-unverified-bbox-path.md) records as never measured
+[M-17](https://github.com/NEWSLabNTU/LCTK/issues/42) records as never measured
 against the pre-rewrite construction. Preserving the shipped operating point over the untested one
 was the right call for W5-D's own scope — a launch cutover is not the place to also silently
 change what a shared initial-pose call site does — but it means the cheapest runtime check

@@ -146,9 +146,8 @@ lint-py:
     ruff format --check ros/
 
 # Check that every relative link in the docs resolves.
-# Part of the release gate: AGENTS.md requires that when an issue closes and
-# moves into docs/issues/archive/, every link crossing the move is repaired in
-# both directions -- which only holds if something checks it.
+# Part of the release gate: a link that rots after a file moves or is deleted
+# is only caught if something checks it.
 # Verify every relative link under docs/ resolves
 check-docs:
     python3 setup/scripts/check-doc-links.py

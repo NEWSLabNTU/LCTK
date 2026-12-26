@@ -3,7 +3,7 @@
 Every other suite in this repo is unit-level. They prove a manifest parses, names
 a real crop box, and generates the right graph -- and a session can pass all of
 that while producing nothing at all. That gap is not hypothetical: it is
-[M-29](../../../docs/issues/M-29-sample-data-path-dead-shared-bbox-and-icp-gate.md),
+[M-29](https://github.com/NEWSLabNTU/LCTK/issues/138),
 where a shared crop box and an ICP gate below the sensor noise floor together
 killed the shipped demo while every component reported success. It recurred on
 2026-09-01 when four new sessions shipped with a bbox-free preset that silently

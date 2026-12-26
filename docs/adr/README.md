@@ -11,7 +11,7 @@ An ADR is not a design doc and not a review. Those live elsewhere:
 | Decision record (ADR) | `docs/adr/NNNN-slug.md` | why the code is shaped this way |
 | Design doc | `docs/superpowers/specs/` | how a planned change will work |
 | Phase doc | `docs/roadmap/` | what a larger remediation contains |
-| Finding / bug | `docs/issues/` | what is wrong today |
+| Finding / bug | [GitHub issues](https://github.com/NEWSLabNTU/LCTK/issues) | what is wrong today |
 | Architecture review | `docs/adr/YYYY-MM-DD-architecture-review.md` | where the friction is, before any decision |
 
 ## Format

@@ -232,7 +232,7 @@ class CalibrationJudgeNode(Node):
             f"inverting a transform, so this is NOT a frame-direction mistake -- the two "
             f"describe different geometry. Scores will stay near zero regardless of "
             f"calibration quality until the reference is replaced with one recorded for this "
-            f"rig. See docs/issues/M-17."
+            f"rig. See https://github.com/NEWSLabNTU/LCTK/issues/123"
         )
 
     def _transform_to_matrix(self, transform: TransformStamped) -> np.ndarray:

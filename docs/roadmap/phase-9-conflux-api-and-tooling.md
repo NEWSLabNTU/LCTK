@@ -24,7 +24,7 @@ All stages landed in `jerry73204/conflux`@0a9c901 (building on the earlier fixes
 **Follow-up, now also closed:** wiring the gtest target exposed that `ament_lint` was red on
 `conflux_cpp`, partly because it scanned generated headers and Rust build artifacts, and partly
 because `ament_uncrustify` and clang-format were both trying to own C++ style.
-[L-27](../issues/archive/L-27-conflux-cpp-lint-red.md) fixed both: the generated files are excluded
+[L-27](https://github.com/NEWSLabNTU/LCTK/issues/102) fixed both: the generated files are excluded
 (and the generated header no longer tracked, so it stops oscillating between formatter and build),
 and uncrustify was dropped in favour of the formatter the project had already chosen. `just
 test-cpp` is no longer scoped -- it gates on gtest plus copyright, cppcheck, cpplint, lint_cmake
@@ -50,22 +50,22 @@ A suite that reports green while running nothing is worse than no suite, because
 
 | Issue | Sev | Summary |
 |-------|-----|---------|
-| [H-13](../issues/archive/H-13-conflux-tokio-tests-never-compiled.md) | High | Tokio tests had not compiled; `just test-rust` now passes `--features tokio` (the feature itself was later removed with the staleness subsystem — see Phase 8) |
-| [L-18](../issues/archive/L-18-conflux-result-not-exported.md) | Low | `ConfluxResult` is an IntEnum, exported; `last_push_result` returns it (closed alongside M-23) |
-| [M-24](../issues/archive/M-24-conflux-py-buffer-size-validation.md) | Medium | `buffer_size < 2` now raises `ValueError`; `_handle` set before validation |
-| [M-25](../issues/archive/M-25-conflux-py-tests-never-ran.md) | Medium | `test-python` now invokes pytest directly; exit codes propagate |
-| [L-26](../issues/archive/L-26-anyio-breaks-pytest.md) | Low | pip `--user` `anyio` uninstalled; hazard documented in AGENTS.md |
+| [H-13](https://github.com/NEWSLabNTU/LCTK/issues/64) | High | Tokio tests had not compiled; `just test-rust` now passes `--features tokio` (the feature itself was later removed with the staleness subsystem — see Phase 8) |
+| [L-18](https://github.com/NEWSLabNTU/LCTK/issues/87) | Low | `ConfluxResult` is an IntEnum, exported; `last_push_result` returns it (closed alongside M-23) |
+| [M-24](https://github.com/NEWSLabNTU/LCTK/issues/134) | Medium | `buffer_size < 2` now raises `ValueError`; `_handle` set before validation |
+| [M-25](https://github.com/NEWSLabNTU/LCTK/issues/135) | Medium | `test-python` now invokes pytest directly; exit codes propagate |
+| [L-26](https://github.com/NEWSLabNTU/LCTK/issues/101) | Low | pip `--user` `anyio` uninstalled; hazard documented in AGENTS.md |
 
 ### Open
 
 | Issue | Sev | Summary |
 |-------|-----|---------|
-| [L-22](../issues/archive/L-22-conflux-cpp-has-no-tests.md) | Low | `just test-cpp` reports success with zero tests |
+| [L-22](https://github.com/NEWSLabNTU/LCTK/issues/95) | Low | `just test-cpp` reports success with zero tests |
 
-| [L-19](../issues/archive/L-19-conflux-py-swallows-import-error.md) | Low | `conflux_py/__init__.py` swallows real ImportErrors |
-| [L-20](../issues/archive/L-20-conflux-window-zero-sentinel.md) | Low | `window_size_ms = 0` is a magic sentinel for infinite window |
-| [L-21](../issues/archive/L-21-conflux-buf-size-min-unexplained.md) | Low | `buf_size >= 2` enforced without explanation |
-| [L-25](../issues/archive/L-25-conflux-docs-stale-test-count.md) | Low | conflux CLAUDE.md documents a test count the suite does not have |
+| [L-19](https://github.com/NEWSLabNTU/LCTK/issues/89) | Low | `conflux_py/__init__.py` swallows real ImportErrors |
+| [L-20](https://github.com/NEWSLabNTU/LCTK/issues/90) | Low | `window_size_ms = 0` is a magic sentinel for infinite window |
+| [L-21](https://github.com/NEWSLabNTU/LCTK/issues/92) | Low | `buf_size >= 2` enforced without explanation |
+| [L-25](https://github.com/NEWSLabNTU/LCTK/issues/99) | Low | conflux CLAUDE.md documents a test count the suite does not have |
 
 ## Stages
 

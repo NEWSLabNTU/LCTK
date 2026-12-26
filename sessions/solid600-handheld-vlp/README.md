@@ -40,7 +40,7 @@ nothing has to be remembered on the command line. This session used to require
 knew: its LiDAR replays BEST_EFFORT, and a RELIABLE subscriber receives nothing
 from it while the camera half keeps working, which made the failure look like a
 broken detector. See
-[M-30](../../docs/issues/archive/M-30-bag-playback-qos-mismatch-is-silent.md) and
+[M-30](https://github.com/NEWSLabNTU/LCTK/issues/139) and
 `lctk_launch/transport.py`.
 
 ## The ZED records compressed images only

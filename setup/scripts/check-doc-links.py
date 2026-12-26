@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Check that every relative Markdown link in the repository's docs resolves.
 
-AGENTS.md requires that when an issue is closed and its file moves to
-``docs/issues/archive/``, every relative link crossing the move is repaired in
-both directions.  That rule is only enforceable if something checks it, so this
-is that something: Phase 8's W6-A release gate names a "docs relative-link
+A relative link rots silently when the file it names moves or is deleted, so
+something has to check it: Phase 8's W6-A release gate names a "docs relative-link
 checker" among its commands, and before this script there was none -- the check
 was retyped by hand each time, which is exactly how a link rots unnoticed.
 

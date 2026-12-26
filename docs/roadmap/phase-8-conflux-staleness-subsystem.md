@@ -39,12 +39,12 @@ what repair would have entailed.
 
 | Issue | Sev | Summary |
 |-------|-----|---------|
-| [H-11](../issues/archive/H-11-conflux-staleness-anchored-to-construction.md) | High | Expiry anchored to construction time, not message arrival |
-| [M-17](../issues/archive/M-17-conflux-timer-wheel-loses-messages.md) | Medium | Timer wheel drains one slot per call; insertion double-counts elapsed time |
-| [M-18](../issues/archive/M-18-conflux-immediate-expiration-is-a-stub.md) | Medium | `enable_immediate_expiration` spawns a task that does nothing |
-| [M-19](../issues/archive/M-19-conflux-staleness-tracks-rejected-messages.md) | Medium | Messages are tracked before the ordering check → ghost entries |
-| [M-20](../issues/archive/M-20-conflux-expiration-only-removes-front.md) | Medium | Expired messages removed only if at a buffer front |
-| [M-21](../issues/archive/M-21-conflux-two-time-bases-for-expiry.md) | Medium | Wall clock vs message stamp used interchangeably |
+| [H-11](https://github.com/NEWSLabNTU/LCTK/issues/62) | High | Expiry anchored to construction time, not message arrival |
+| [M-17](https://github.com/NEWSLabNTU/LCTK/issues/122) | Medium | Timer wheel drains one slot per call; insertion double-counts elapsed time |
+| [M-18](https://github.com/NEWSLabNTU/LCTK/issues/124) | Medium | `enable_immediate_expiration` spawns a task that does nothing |
+| [M-19](https://github.com/NEWSLabNTU/LCTK/issues/126) | Medium | Messages are tracked before the ordering check → ghost entries |
+| [M-20](https://github.com/NEWSLabNTU/LCTK/issues/128) | Medium | Expired messages removed only if at a buffer front |
+| [M-21](https://github.com/NEWSLabNTU/LCTK/issues/129) | Medium | Wall clock vs message stamp used interchangeably |
 
 ### Why it never surfaced
 
@@ -53,7 +53,7 @@ Two reasons, both worth recording.
 First, nothing reaches it: the FFI disables staleness, and LCTK only ever uses the FFI.
 
 Second, the tests that covered it **had not compiled for an unknown period**
-([H-13](../issues/archive/H-13-conflux-tokio-tests-never-compiled.md)). `staleness_tokio_tests.rs`
+([H-13](https://github.com/NEWSLabNTU/LCTK/issues/64)). `staleness_tokio_tests.rs`
 was never updated when `Config` gained an `Option<Duration>` window and a `drop_policy`
 parameter — 20 call sites, 20 compile errors — and `just test-rust` omitted `--features tokio`,
 so the file compiled to nothing and the suite reported green. Repaired 2026-08-15.

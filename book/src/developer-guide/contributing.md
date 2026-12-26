@@ -7,8 +7,8 @@ contribution checklist.
 
 ## Choose and scope the work
 
-- Check `docs/issues/README.md` before taking an issue. Do not take an issue another
-  contributor has marked in progress.
+- Check [GitHub issues](https://github.com/NEWSLabNTU/LCTK/issues) before taking
+  work. Assign yourself; do not take an issue assigned to someone else.
 - Work on a `fix/...`, `feat/...`, or `docs/...` branch.
 - Follow the project's domain vocabulary in `AGENTS.md`. In particular, keep a
   Target Definition distinct from Detector Tuning, and a numerical solve distinct
@@ -54,9 +54,9 @@ The root `AGENTS.md` has more detailed examples and project-specific rules.
 
 ## Issues, documentation, and generated files
 
-File each finding as one Markdown document under `docs/issues/` and update the tracker.
-When closing an issue, add a resolution note, move it to `docs/issues/archive/`, and
-repair links affected by the move. `just check-docs` checks relative Markdown links in
+File each finding as a GitHub issue with `A-`/`C-`/`P-` labels. Multi-step work gets a
+`C-tracking` issue with sub-issues. Close issues from the fixing commit with `Closes #N`.
+`just check-docs` checks relative Markdown links in
 `docs/`, `book/src/`, and selected repository README/CONTRIBUTING files; it does not
 validate heading anchors.
 

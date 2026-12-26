@@ -160,9 +160,9 @@ just
 - Verify before claiming completion: `just build` and `just test` must pass;
   Python edits also require `just lint-py`. Paste-worthy evidence beats
   assertion.
-- Multiple agents may work in this repository. Before taking an issue, check
-  `docs/issues/README.md` for 🟡 (in-progress) markers; do not take an issue
-  another agent holds. Always fetch and rebase before pushing because
+- Multiple agents may work in this repository. Before taking a GitHub issue,
+  check that nobody is assigned to it, then assign yourself; do not take an
+  issue someone else holds. Always fetch and rebase before pushing because
   `origin/main` may have moved.
 - Let the owning tool handle its domain. Autoware transform-direction and
   frame-convention handling belongs in `lctk_autoware_export`; ad-hoc
@@ -170,7 +170,9 @@ just
 
 ## Current State Pointers
 
-- Open issues and statuses: `docs/issues/README.md`.
+- Open issues and statuses: [GitHub issues](https://github.com/NEWSLabNTU/LCTK/issues).
+  The multi-sensor joint calibration plan is tracked by #1, #9, #17, #23, #27 and #32
+  (design: `docs/superpowers/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
 - Remaining open issues need hardware/operator work (field data or RViz
   verification); check the tracker before assuming an issue is fixable
   headlessly.
@@ -205,8 +207,8 @@ just
     (`conflux_cpp` builds `libconflux_ffi.so`, `conflux_py` wraps it via ctypes)
 - **`setup/`**: Development environment setup scripts
 - **`book/`**: Documentation (mdbook with mermaid diagrams)
-- **`docs/`**: Engineering docs — `issues/` (tracker: one file per finding; closed ones move to
-  `issues/archive/`), `roadmap/` (phase docs), `superpowers/specs/` (design docs)
+- **`docs/`**: Engineering docs — `roadmap/` (phase docs, historical), `superpowers/specs/`
+  (design docs), `adr/` (architecture decisions). Issues live on GitHub.
 
 ## Build System
 
@@ -472,17 +474,23 @@ actually wired in.
 
 ## Docs & Issue Tracking Practices
 
-- Findings/bugs are filed as one markdown file per issue under `docs/issues/` and indexed in its
-  `README.md` status table (🔴 open · 🟡 in progress · 🟢 fixed · ⚪ won't fix)
-- When an issue closes, **add a resolution note**, move the file to
-  `docs/issues/archive/`, and repair every relative link that crosses the move (both directions).
-  Verify with a link check: every `](...*.md)` target under `docs/` must exist
-- Multi-step remediations get a phase doc in `docs/roadmap/`; designs worth reviewing land in
-  `docs/superpowers/specs/` before implementation
-- **Tracker state as of 2026-08-16: 71 🟢 fixed, 3 ⚪ won't-fix, 0 open.** Every finding from the
-  2026-07-09, 2026-07-12 and 2026-08-15 audits is closed. Read the archived issue before
-  re-opening one — several record *why* a fix took the shape it did, which is the part that is
-  expensive to rediscover
+- Findings, bugs and planned work are GitHub issues in NEWSLabNTU/LCTK. Labels come in
+  four families: `A-<area>` (what part), `C-<kind>` (`bug`, `feature`, `tracking`,
+  `tech-debt`, `test-gap`), `P-<priority>` (`high`, `medium`, `low`) and `S-<state>`
+  (`blocked`, `deferred`).
+- Multi-step work gets one `C-tracking` issue per phase with its work items as native
+  sub-issues; the tracker carries the goal, acceptance criteria, a link to the design
+  and what is out of scope. No phase docs, milestones or project boards for new work;
+  `docs/roadmap/` is historical.
+- Designs worth reviewing land in `docs/superpowers/specs/` before implementation and
+  are linked from the issue, never copied into it.
+- Close an issue from the commit that fixes it with `Closes #N` (works on a direct push
+  to main); reference without closing with `Refs #N`. Leave a resolution note as the
+  closing comment when the commit message does not explain the fix.
+- The former `docs/issues/` tracker (2026-07 to 2026-09 audits) was migrated to GitHub:
+  open findings are open issues, fixed and won't-fix findings are closed issues whose
+  bodies keep the original text. Read the closed issue before re-opening a finding;
+  several record *why* a fix took the shape it did.
 
 ## ROS 2 Conventions
 
@@ -608,7 +616,7 @@ decides is. Read "Offline" as "RELIABLE subscribers" and "Realtime" as "BEST_EFF
 - ICP quality is consistent across modes (loss: 0.026-0.029). **This is the noise floor, not a bad
   fit** — a VLP-32C is spec'd at ~±3 cm range accuracy, so a ~2.6 cm mean point-to-model residual is
   as good as the sensor gets. `icp_good_fit_threshold` must sit *above* this; it was once set to
-  0.012 and the detector then silently accepted nothing (see `docs/issues/archive/C-04-board-detector-gate-unreachable.md`).
+  0.012 and the detector then silently accepted nothing (see `https://github.com/NEWSLabNTU/LCTK/issues/49`).
 - Realtime mode has higher latency variance due to message skipping
 
 ### Calibration Sessions (Preferred)

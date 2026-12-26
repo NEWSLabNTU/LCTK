@@ -7,7 +7,7 @@
 
 `rust/aruco-detector/src/multi_aruco.rs` contains a dormant pose/ICP branch, including
 `ImageDetection::estimate_pose`, `PoseEstimation`, `ImagePoseMarker`, and `fit_icp`. The repository
-has no live caller for that branch. The archived [L-12 finding](../issues/archive/L-12-dead-solver-crates.md)
+has no live caller for that branch. The archived [L-12 finding](https://github.com/NEWSLabNTU/LCTK/issues/80)
 already identified the broader risk of retaining solver implementations that are not on the live
 path.
 

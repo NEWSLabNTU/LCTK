@@ -5,7 +5,7 @@
 LCTK ends today at a `TransformStamped` on a topic and a log line. The user's actual
 destination is an Autoware workspace, and the last mile — getting the solved extrinsic
 into `sensor_kit_calibration.yaml` with the right direction, frames, and angle
-convention — is fully manual and undocumented ([gap-autoware-export](../issues/archive/gap-autoware-export.md)).
+convention — is fully manual and undocumented ([gap-autoware-export](https://github.com/NEWSLabNTU/LCTK/issues/141)).
 This phase ships that last mile.
 
 Design: [2026-07-16-autoware-export-design.md](../superpowers/specs/2026-07-16-autoware-export-design.md)

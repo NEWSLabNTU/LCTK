@@ -73,13 +73,13 @@ message, keeping `all_one()` true. Any transient divergence latches the fault.
 
 | Issue | Sev | Summary |
 |-------|-----|---------|
-| [C-05](../issues/archive/C-05-conflux-ffi-sync-wedges.md) | Critical | FFI synchronizer wedges permanently after a stream divergence |
-| [H-12](../issues/archive/H-12-conflux-two-divergent-pipelines.md) | High | Two divergent pipelines; tests cover the unshipped one |
-| [M-22](../issues/archive/M-22-conflux-last-ts-never-resets.md) | Medium | Clock reset kills a stream permanently (`last_ts` never resets) |
-| [M-23](../issues/archive/M-23-conflux-stall-is-unobservable.md) | Medium | A stalled synchronizer is unobservable |
-| [L-17](../issues/archive/L-17-conflux-is-empty-means-any-empty.md) | Low | `is_empty()` means "any buffer empty" |
-| [L-24](../issues/archive/L-24-conflux-sync-is-ready-latency.md) | Low | `sync()` withholds a matched pair until every stream has 2 messages |
-| [L-23](../issues/archive/L-23-conflux-core-dead-code.md) | Low | Half-built feedback path, dead assert, commented-out blocks |
+| [C-05](https://github.com/NEWSLabNTU/LCTK/issues/50) | Critical | FFI synchronizer wedges permanently after a stream divergence |
+| [H-12](https://github.com/NEWSLabNTU/LCTK/issues/63) | High | Two divergent pipelines; tests cover the unshipped one |
+| [M-22](https://github.com/NEWSLabNTU/LCTK/issues/131) | Medium | Clock reset kills a stream permanently (`last_ts` never resets) |
+| [M-23](https://github.com/NEWSLabNTU/LCTK/issues/133) | Medium | A stalled synchronizer is unobservable |
+| [L-17](https://github.com/NEWSLabNTU/LCTK/issues/86) | Low | `is_empty()` means "any buffer empty" |
+| [L-24](https://github.com/NEWSLabNTU/LCTK/issues/98) | Low | `sync()` withholds a matched pair until every stream has 2 messages |
+| [L-23](https://github.com/NEWSLabNTU/LCTK/issues/96) | Low | Half-built feedback path, dead assert, commented-out blocks |
 
 ## Stages
 

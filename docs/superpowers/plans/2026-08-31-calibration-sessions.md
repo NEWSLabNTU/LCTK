@@ -2120,7 +2120,7 @@ git commit -m "refactor(sessions): migrate the six examples; close M-26 and M-27
 **Files:**
 - Create: `book/src/user-guide/sessions.md`
 - Modify: `book/src/SUMMARY.md`, `AGENTS.md`, `README.md`, `ros/lctk_launch/README.md`, `ros/lctk_launch/config/README.md`
-- Modify: `docs/issues/README.md`, `docs/issues/M-26-*.md`, `docs/issues/M-27-*.md` (close them)
+- Modify: `https://github.com/NEWSLabNTU/LCTK/issues`, `docs/issues/M-26-*.md`, `docs/issues/M-27-*.md` (close them)
 - Move: both issue files to `docs/issues/archive/`
 
 - [ ] **Step 0: Retire the recipes that still name `config/examples/`**

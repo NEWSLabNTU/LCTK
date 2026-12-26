@@ -181,7 +181,7 @@ pulled transitively (arrow / datafusion chain). Options, in order of preference:
 
 ## References
 
-- Audit findings index: [`docs/issues/README.md`](../issues/README.md)
+- Audit findings index: [`https://github.com/NEWSLabNTU/LCTK/issues`](https://github.com/NEWSLabNTU/LCTK/issues)
 - GitHub Dependabot: <https://github.com/NEWSLabNTU/LCTK/security/dependabot>
 - AGENTS.md → Known Issues (the `.cargo/config.toml` conflict is the same
   generated-message override mechanism referenced above).

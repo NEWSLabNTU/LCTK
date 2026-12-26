@@ -6,7 +6,7 @@
 //!
 //! `test_convergence_counter_increases` below is load-bearing beyond this crate:
 //! its comments are the empirical basis for the open issue
-//! `docs/issues/M-21-icp-stable-pose-exit-unreachable.md`, which cites the deleted
+//! `https://github.com/NEWSLabNTU/LCTK/issues/130`, which cites the deleted
 //! file by name as its evidence. The reasoning is preserved here; only the
 //! deleted crate's specific numbers are not, because they described a different
 //! model.

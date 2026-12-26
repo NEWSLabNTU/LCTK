@@ -30,7 +30,7 @@ line, because `mode` could not express what the recording already knew. It reach
 while `mode` reached the calibration half, and no code compared them: the two could contradict each
 other and nothing noticed.
 
-Tracked as [M-30](../issues/archive/M-30-bag-playback-qos-mismatch-is-silent.md), whose candidate
+Tracked as [M-30](https://github.com/NEWSLabNTU/LCTK/issues/139), whose candidate
 fixes (1) "check it at parse time" and (2) "let the manifest state it" this decision adopts
 together.
 

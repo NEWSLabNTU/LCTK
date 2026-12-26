@@ -66,7 +66,7 @@ session before anyone looked.
 **This is fixed before assisted mode ships**, as its own change, in whichever single place
 the two conventions actually disagree — not by rolling one of them at the point of use.
 This is the same failure class as
-[M-14](../../issues/archive/M-14-corner-order-brittle.md), which is explicit that the
+[M-14](https://github.com/NEWSLabNTU/LCTK/issues/119), which is explicit that the
 duplication of corner-order knowledge across implementations is the underlying defect.
 
 ## Architecture

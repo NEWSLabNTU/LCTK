@@ -7,7 +7,7 @@ Formerly dataset 4 of `lctk_sample_data`: a VLP-32C `lidar.pcap` and a camera
 the *second* LiDAR of a two-LiDAR capture. `ros/lctk_sample_data/README.md` calls
 dataset 4 the "secondary LiDAR dataset for two-LiDAR calibration",
 `two_lidar.launch.xml` pairs it with dataset 3 as `/sensing/lidar/front/...`, and
-[M-26](../../docs/issues/archive/M-26-two-lidar-example-topics-unreachable.md)
+[M-26](https://github.com/NEWSLabNTU/LCTK/issues/136)
 records the same pairing. Both were captured on UDP port 2368 (see the `lidar2_port`
 comment in `two_lidar.launch.xml`, which is where M-16 was found).
 

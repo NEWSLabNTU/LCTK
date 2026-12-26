@@ -12,7 +12,7 @@ same operator, and differ only in which sensor the detector reads.
 
 A VLP-32C at 7–8 m crosses a 600 mm plate with roughly four rings: about 2.8 cm
 between points within a ring, but ~15 cm between rings. That is the measurement
-behind [H-17](../../docs/issues/archive/H-17-solid-600-preset-detects-nothing.md), and it
+behind [H-17](https://github.com/NEWSLabNTU/LCTK/issues/68), and it
 caps how many frames yield a usable board cluster. Assisted mode selects still,
 geometrically-novel placements out of that stream, so a thin stream gives it
 little to choose from.
@@ -47,7 +47,7 @@ nothing has to be remembered on the command line. This session used to require
 knew: its LiDAR replays BEST_EFFORT, and a RELIABLE subscriber receives nothing
 from it while the camera half keeps working, which made the failure look like a
 broken detector. See
-[M-30](../../docs/issues/archive/M-30-bag-playback-qos-mismatch-is-silent.md) and
+[M-30](https://github.com/NEWSLabNTU/LCTK/issues/139) and
 `lctk_launch/transport.py`.
 
 ## What is not yet tuned
