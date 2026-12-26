@@ -156,8 +156,9 @@ def build_node_plan(pipeline: PipelineConfig, settings: RunSettings) -> list[Pla
     if settings.solver_mode == "constellation":
         # One joint solver replaces every pairwise solver and the spanning-tree
         # broadcaster: it publishes the whole TF tree itself.
+        # No overlays: they read a pairwise solver's extrinsic topic, which this mode
+        # does not launch, and would sit blank.
         entries += _constellation_solver(pipeline, log_arguments)
-        entries += _overlays(pipeline, settings, log_arguments)
         return entries
     entries += _lidar_camera_solvers(pipeline, settings, sync, log_arguments)
     entries += _lidar_lidar_solvers(pipeline, sync, log_arguments)
@@ -179,14 +180,15 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
         board_of_file.setdefault(detector.target_config, detector.marker_name)
     for locator in pipeline.aruco_locators:
         board_of_file.setdefault(locator.target_config, f"{locator.camera_name}_target")
+    # One detector per (lidar, board). Several markers on one Target Definition run one
+    # detector each, and all of them see the same physical board: subscribing to every
+    # one would count each detection more than once in a single track.
     lidars: dict[str, list[dict]] = {}
-    for detector in pipeline.lidar_board_detectors:
-        entry = {
-            "topic": detector.output_topic,
-            "board": board_of_file[detector.target_config],
-        }
-        if entry not in lidars.setdefault(detector.lidar_name, []):
-            lidars[detector.lidar_name].append(entry)
+    for detector in sorted(pipeline.lidar_board_detectors, key=lambda d: d.marker_name):
+        board = board_of_file[detector.target_config]
+        entries = lidars.setdefault(detector.lidar_name, [])
+        if all(e["board"] != board for e in entries):
+            entries.append({"topic": detector.output_topic, "board": board})
     cameras = []
     for locator in pipeline.aruco_locators:
         image = locator.image_topic

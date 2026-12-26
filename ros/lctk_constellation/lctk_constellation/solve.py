@@ -366,7 +366,7 @@ class _Problem:
         return sp.tocsr()
 
 
-def _covariance(problem: _Problem, jac, cost: float) -> tuple[dict, dict]:
+def _covariance(problem: _Problem, x, jac, cost: float) -> tuple[dict, dict]:
     """Per-sensor 1-sigma rotation (deg) and translation (m), boards marginalised (Schur)."""
     rot, trans = {problem.reference: 0.0}, {problem.reference: 0.0}
     if problem.n_free == 0:
@@ -374,7 +374,8 @@ def _covariance(problem: _Problem, jac, cost: float) -> tuple[dict, dict]:
     j = jac.tocsc()
     h = (j.T @ j).tocsr()
     m = 7 * problem.n_free
-    dof = max(problem.m - len(problem.x0), 1)
+    inactive = sum(int((~g.active).sum()) * g.width for g in problem.groups)
+    dof = max(problem.m - inactive - len(problem.x0), 1)
     s2 = max(2 * cost / dof, 1e-12)
     h_ss = h[:m, :m].toarray()
     h_sb = h[:m, m:].toarray()
@@ -389,10 +390,29 @@ def _covariance(problem: _Problem, jac, cost: float) -> tuple[dict, dict]:
     inflation = max(1.0, problem.opts.smooth_window / problem.opts.sample_step)
     cov = np.linalg.pinv(schur) * s2 * inflation
     for name, i in problem.index.items():
-        c = cov[6 * i : 6 * i + 6, 6 * i : 6 * i + 6]
+        c = cov[6 * i : 6 * i + 6, 6 * i : 6 * i + 6].copy()
+        # The parameters are absolute rotation vectors. A step d(phi) rotates the estimate
+        # by the small angle J_r(phi) d(phi), so map the covariance through the right
+        # Jacobian: the sigma is then an angle, not a rotation-vector spread, which far
+        # from identity is inflated by up to pi/2.
+        jr = _right_jacobian(x[6 * i : 6 * i + 3])
+        c[:3, :3] = jr @ c[:3, :3] @ jr.T
         rot[name] = float(np.degrees(np.sqrt(max(np.trace(c[:3, :3]), 0.0))))
         trans[name] = float(np.sqrt(max(np.trace(c[3:, 3:]), 0.0)))
     return rot, trans
+
+
+def _right_jacobian(phi: np.ndarray) -> np.ndarray:
+    """Right Jacobian of SO(3): exp(phi + d) ~= exp(phi) exp(J_r(phi) d)."""
+    theta = float(np.linalg.norm(phi))
+    k = np.array([[0, -phi[2], phi[1]], [phi[2], 0, -phi[0]], [-phi[1], phi[0], 0]])
+    if theta < 1e-6:
+        return np.eye(3) - 0.5 * k
+    return (
+        np.eye(3)
+        - (1 - np.cos(theta)) / theta**2 * k
+        + (theta - np.sin(theta)) / theta**3 * (k @ k)
+    )
 
 
 def _slow_enough(
@@ -551,9 +571,10 @@ def _solve_once(
     }
     result = least_squares(problem.residuals, problem.x0, **common)
 
-    # Drop residual blocks far outside the noise model, then re-solve.
+    # Drop residual blocks far outside the noise model, then re-solve. Not when scoring
+    # fixed extrinsics: dropping the worst held-out blocks would flatter a bad estimate.
     rejected = 0
-    for g, rms in problem.block_rms(result.x):
+    for g, rms in [] if fixed else problem.block_rms(result.x):
         bad = g.active & (rms > opts.outlier_sigma)
         g.active &= ~bad
         rejected += int(bad.sum())
@@ -570,7 +591,7 @@ def _solve_once(
                         int(b), g.sensor, samples[b].board, float(t), float(r)
                     )
                 )
-    rot, trans = _covariance(problem, result.jac, result.cost)
+    rot, trans = _covariance(problem, result.x, result.jac, result.cost)
     return Solution(
         reference=reference,
         poses=poses_x,

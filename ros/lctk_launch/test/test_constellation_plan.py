@@ -45,11 +45,12 @@ def test_constellation_mode_runs_one_joint_solver_and_no_pairwise_solvers():
     assert "aruco_locator_node" in executables
 
 
-def test_the_graph_lists_every_detector_output_and_camera_info():
+def test_the_graph_covers_every_lidar_and_camera_with_camera_info():
     pipeline = parse_config(str(MULTI))
     graph = constellation_graph(pipeline)
     topics = {d["topic"] for lidar in graph["lidars"] for d in lidar["detections"]}
-    assert topics == {d.output_topic for d in pipeline.lidar_board_detectors}
+    assert topics <= {d.output_topic for d in pipeline.lidar_board_detectors}
+    assert {lidar["name"] for lidar in graph["lidars"]} == set(pipeline.lidars)
     assert {c["name"] for c in graph["cameras"]} == set(pipeline.cameras)
     for camera in graph["cameras"]:
         assert camera["camera_info"].endswith("/camera_info")
@@ -95,3 +96,19 @@ def test_an_unknown_constellation_key_is_refused(tmp_path):
 def test_a_reference_that_is_not_a_device_is_refused(tmp_path):
     with pytest.raises(ValueError, match="nowhere"):
         parse_config(_with_section(tmp_path, "constellation:\n  reference: nowhere\n"))
+
+
+def test_each_lidar_subscribes_once_per_physical_board():
+    """vehicle-multisensor runs three markers on one target file; one track per board."""
+    graph = constellation_graph(parse_config(str(MULTI)))
+    for lidar in graph["lidars"]:
+        boards = [d["board"] for d in lidar["detections"]]
+        assert len(boards) == len(set(boards)), lidar
+
+
+def test_constellation_mode_launches_no_overlay():
+    plan = build_node_plan(
+        parse_config(str(MULTI)),
+        RunSettings(solver_mode="constellation", enable_overlay=True),
+    )
+    assert "pointcloud_image_overlay" not in _executables(plan)

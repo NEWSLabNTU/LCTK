@@ -43,7 +43,12 @@ def kit_entries(
         raise ExportError(
             f"anchor sensor {anchor!r} is not in the solution ({sorted(poses)})"
         )
-    t_kit_ref = t_kit_anchor @ inv_transform(poses[anchor])
+    anchor_pose = poses[anchor]
+    if kinds.get(anchor) == "camera":
+        # The kit entry of a camera names its camera_link; the solution holds the optical
+        # frame. T(kit -> optical) = T(kit -> link) @ T(link -> optical).
+        t_kit_anchor = t_kit_anchor @ OPTICAL_IN_CAMERA_LINK
+    t_kit_ref = t_kit_anchor @ inv_transform(anchor_pose)
     out = {}
     for sensor, child in children.items():
         if sensor not in poses:

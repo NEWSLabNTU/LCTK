@@ -183,16 +183,19 @@ def held_out(sensors, observations, opts, folds: int = 4) -> dict[str, float]:
     for k in range(folds):
         test = (stamps >= edges[k]) & (stamps <= edges[k + 1])
         train = [o for o, t in zip(observations, test) if not t]
-        trial = solve(sensors, train, opts)
-        frozen = SolveOptions(
-            **{
-                **opts.__dict__,
-                "initial_offsets": trial.offsets,
-                "estimate_offsets": False,
-            }
-        )
         held = [o for o, t in zip(observations, test) if t]
+        # A fold whose training part or held-out part cannot be solved on its own (one
+        # sensor pair only seen in that fold, say) contributes nothing; it does not end
+        # the evaluation of the others.
         try:
+            trial = solve(sensors, train, opts)
+            frozen = SolveOptions(
+                **{
+                    **opts.__dict__,
+                    "initial_offsets": trial.offsets,
+                    "estimate_offsets": False,
+                }
+            )
             scored = solve(sensors, held, frozen, fixed_poses=trial.poses)
         except ValueError:
             continue

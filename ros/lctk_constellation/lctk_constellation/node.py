@@ -20,6 +20,7 @@ The graph comes in as one JSON parameter, ``graph_json``, built by ``node_plan``
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -42,6 +43,13 @@ from vision_msgs.msg import Detection2DArray, Detection3DArray
 from . import export, geometry, observations, quality
 from .observations import CameraObservation, Sensor, lidar_observation_from_pose
 from .solve import SolveOptions, solve
+
+
+def _atomic(path: Path, write) -> None:
+    """Write via a temporary sibling and rename, so a killed write never truncates ``path``."""
+    tmp = path.with_name(path.name + ".tmp")
+    write(tmp)
+    os.replace(tmp, path)
 
 
 def _stamp(header) -> float:
@@ -250,16 +258,36 @@ class ConstellationSolver(Node):
                 )
             else:
                 out.append(Sensor(name, "lidar", self.frames.get(name, name)))
-        return out
+        # A sensor with nothing observed yet cannot join the graph; keeping it would make
+        # every solve fail on it instead of solving the sensors that are connected.
+        seen = {o.sensor for o in self.observations}
+        return [s for s in out if s.name in seen]
+
+    def _missing(self, sensors) -> list[str]:
+        present = {s.name for s in sensors}
+        return sorted(n for n in self.kinds if n not in present)
 
     def _maybe_solve(self):
         with self.lock:
-            if self.solving or len(self.observations) < self.min_observations:
-                self._status(
-                    {"state": "collecting", "observations": len(self.observations)}
-                )
+            if self.solving:
                 return
             sensors = self._sensors()
+            missing = self._missing(sensors)
+            # Wait for the configured reference: solving against a stand-in would move
+            # the TF parent from one solve to the next.
+            if (
+                len(self.observations) < self.min_observations
+                or len(sensors) < 2
+                or (self.reference and self.reference in missing)
+            ):
+                self._status(
+                    {
+                        "state": "collecting",
+                        "observations": len(self.observations),
+                        "sensors_without_data": missing,
+                    }
+                )
+                return
             names = {s.name for s in sensors}
             snapshot = [o for o in self.observations if o.sensor in names]
             self.solving = True
@@ -270,16 +298,19 @@ class ConstellationSolver(Node):
     def _solve(self, sensors, snapshot):
         started = time.monotonic()
         try:
-            opts = SolveOptions(
-                reference=self.reference
-                if self.reference in {s.name for s in sensors}
-                else None
+            opts = SolveOptions(reference=self.reference or None)
+            # Saved before solving: a recording that cannot be solved on its own (one
+            # static placement, say) is still worth keeping to merge with others offline.
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            _atomic(
+                self.output_dir / "observations.jsonl",
+                lambda path: observations.save(path, sensors, snapshot),
             )
             solution = solve(sensors, snapshot, opts)
             rep = quality.report(solution)
-            self.output_dir.mkdir(parents=True, exist_ok=True)
-            observations.save(self.output_dir / "observations.jsonl", sensors, snapshot)
-            export.write_all(self.output_dir, solution, sensors, rep)
+            staging = self.output_dir / ".staging"
+            for path in export.write_all(staging, solution, sensors, rep).values():
+                os.replace(path, self.output_dir / path.name)
             self._publish_tf(solution, sensors)
             self.last_solution = solution
             self._status(
@@ -316,6 +347,8 @@ class ConstellationSolver(Node):
                 self.solving = False
 
     def _publish_tf(self, solution, sensors):
+        if not rclpy.ok():
+            return  # shutting down: the files are written, there is no graph to tell
         stamp = self.get_clock().now().to_msg()
         msgs = []
         for e in export.tf_entries(solution, sensors):
@@ -339,6 +372,8 @@ class ConstellationSolver(Node):
             self.tf.sendTransform(msgs)
 
     def _status(self, data: dict):
+        if not rclpy.ok():
+            return
         self.status_pub.publish(String(data=json.dumps(data)))
         if data.get("state") == "solved":
             self.get_logger().info(
@@ -350,12 +385,23 @@ class ConstellationSolver(Node):
             )
 
     def final_solve(self):
+        """One last solve on everything seen, after any periodic solve has finished."""
+        self.timer.cancel()
+        while True:
+            with self.lock:
+                if not self.solving:
+                    self.solving = True
+                    break
+            time.sleep(0.1)
         with self.lock:
             sensors = self._sensors()
             names = {s.name for s in sensors}
             snapshot = [o for o in self.observations if o.sensor in names]
-        if len(snapshot) >= self.min_observations:
+        if len(snapshot) >= self.min_observations and len(sensors) >= 2:
             self._solve(sensors, snapshot)
+        else:
+            with self.lock:
+                self.solving = False
 
 
 def main(args=None):
