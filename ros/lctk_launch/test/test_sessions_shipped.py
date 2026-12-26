@@ -17,6 +17,7 @@ SESSIONS = Path(__file__).resolve().parents[3] / "sessions"
 
 NAMES = [
     "constellation-solid600-handheld",
+    "multi-host-example",
     "sample1",
     "sample2",
     "sample3-hollow-velodyne",
@@ -47,6 +48,7 @@ UNVERIFIED_SAMPLES = ["sample1", "sample2", "sample4", "sample5"]
 # that has never been small enough to ship.
 BAG_SESSIONS = [
     "constellation-solid600-handheld",
+    "multi-host-example",
     # Both solid600-* sessions are `kind: bag` against the same gitignored
     # field capture. solid600-handheld-vlp was missing from this list, so on
     # any machine without the symlink its parse test failed rather than

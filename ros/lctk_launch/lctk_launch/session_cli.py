@@ -37,7 +37,40 @@ def _print_identity_ranges(pipeline) -> None:
                 print(f"    {name}: distinguishable up to {metres:.1f} m")
 
 
-def _check(spec: str) -> int:
+def _sensor_topics(pipeline) -> dict[str, str]:
+    """Every sensor topic the session reads, with its message type."""
+    from lctk_launch.config_parser import base_image_topic
+
+    topics = {
+        lidar.pointcloud_topic: "sensor_msgs/msg/PointCloud2"
+        for lidar in pipeline.lidars.values()
+    }
+    for camera in pipeline.cameras.values():
+        kind = "CompressedImage" if camera.transport == "compressed" else "Image"
+        topics[camera.image_topic] = f"sensor_msgs/msg/{kind}"
+        base = base_image_topic(camera.image_topic)
+        topics[f"{base.rsplit('/', 1)[0]}/camera_info"] = "sensor_msgs/msg/CameraInfo"
+    return topics
+
+
+def _report_stamps(samples: dict) -> bool:
+    from lctk_launch.stamp_check import StampLimits, analyze
+
+    ok = True
+    for topic, (received, stamps) in sorted(samples.items()):
+        result = analyze(topic, received, stamps, StampLimits())
+        status = "ok" if not result.problems else "FAIL"
+        print(
+            f"  stamps {status:4s} {topic}: {result.samples} msgs, median latency "
+            f"{result.median_latency_s * 1000:.1f} ms, drift {result.drift * 1000:+.2f} ms/s"
+        )
+        for problem in result.problems:
+            print(f"         {problem}")
+        ok &= not result.problems
+    return ok
+
+
+def _check(spec: str, stamps: bool = False, seconds: float = 5.0) -> int:
     """Resolve everything a run needs and report it, without starting a graph."""
     try:
         session = resolve_session(spec)
@@ -67,6 +100,25 @@ def _check(spec: str) -> int:
     if source.kind == "bag":
         print(f"  bag records: {', '.join(bag_topics(source.path))}")
     _print_identity_ranges(pipeline)
+    # A recording's stamps are always checked: it is cheap and offline. A live rig's
+    # only on request, since it listens for `seconds`.
+    stamps_ok = True
+    if source.kind == "bag":
+        from lctk_launch.stamp_check import from_bag
+
+        stamps_ok = _report_stamps(
+            from_bag(source.path, list(_sensor_topics(pipeline)))
+        )
+    elif stamps:
+        from lctk_launch.stamp_check import from_live
+
+        stamps_ok = _report_stamps(from_live(_sensor_topics(pipeline), seconds))
+    if not stamps_ok:
+        print(
+            "FAIL: stamp problems above; fix clock sync before calibrating",
+            file=sys.stderr,
+        )
+        return 1
     print("OK")
     return 0
 
@@ -136,6 +188,14 @@ def main(argv: list[str] | None = None) -> int:
 
     check = sub.add_parser("check", help="validate a session without launching it")
     check.add_argument("session")
+    check.add_argument(
+        "--stamps",
+        action="store_true",
+        help="for a live session, listen to every sensor topic and check its stamps",
+    )
+    check.add_argument(
+        "--seconds", type=float, default=5.0, help="how long --stamps listens"
+    )
 
     listing = sub.add_parser("list", help="list sessions in the given directories")
     listing.add_argument("directories", nargs="*")
@@ -146,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "check":
-        return _check(args.session)
+        return _check(args.session, args.stamps, args.seconds)
     if args.command == "list":
         return _list(args.directories)
     return _new(args.target, args.template)

@@ -1,0 +1,48 @@
+name: multi-host-example
+description: >
+  Example live rig with sensors on three hosts streaming to the LCTK machine: a
+  roof host with a VLP-32C and two cameras, a front host with a Seyond Falcon
+  and a camera. Cameras stream compressed. Solved jointly with Constellation.
+  See README.md for the network, DDS and clock setup each host needs.
+
+data:
+  kind: live
+
+devices:
+  lidars:
+    roof_lidar:
+      pointcloud_topic: /roof/lidar/points
+      profile: vlp32c
+    front_lidar:
+      pointcloud_topic: /front/lidar/points
+      profile: falcon_k
+      detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/seyond.json5
+  cameras:
+    roof_left:
+      image_topic: /roof/camera/left/image_raw/compressed
+      transport: compressed
+      max_rate_hz: 10
+    roof_right:
+      image_topic: /roof/camera/right/image_raw/compressed
+      transport: compressed
+      max_rate_hz: 10
+    front_center:
+      image_topic: /front/camera/center/image_raw/compressed
+      transport: compressed
+      max_rate_hz: 10
+
+markers:
+  calibration_board:
+    target_config: $(find-pkg-share lctk_launch)/config/targets/solid_600_aruco_1_v1.json5
+    detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/velodyne.json5
+    pairs:
+      - [roof_lidar, roof_left]
+      - [roof_lidar, roof_right]
+      - [front_lidar, front_center]
+      - [roof_lidar, front_lidar]
+
+sync: { tolerance_ms: 50, queue_size: 100, drop_policy: reject_new }
+
+constellation:
+  reference: roof_lidar
+  output_dir: $(session-dir)/out/constellation
