@@ -256,9 +256,9 @@ STEPS = [
             'python3 -c "import colcon_cargo_ros2" && '
             'python3 -c "import sys;from importlib.metadata import version;'
             "v=[int(x) for x in version('colcon-cargo-ros2').split('.')[:3]];"
-            'sys.exit(0 if v>=[0,5,3] else 1)"'
+            'sys.exit(0 if v>=[0,5,6] else 1)"'
         ),
-        why="builds the Rust ROS 2 packages; >=0.5.3 required by this workspace",
+        why="builds the Rust ROS 2 packages; >=0.5.6 required by this workspace",
         needs=["ros2", "rust"],
         sudo=False,
         size_mb=10,
