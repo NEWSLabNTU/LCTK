@@ -29,9 +29,21 @@ from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation
 
 from . import geometry
-from .initialize import align_offsets, estimate_edges, estimate_offsets, spanning_tree_poses
+from .initialize import (
+    align_offsets,
+    estimate_edges,
+    estimate_offsets,
+    spanning_tree_poses,
+)
 from .observations import CameraObservation, Observation, Sensor
-from .tracks import CameraMeasurement, Sample, Track, build_samples, build_tracks, track_for
+from .tracks import (
+    CameraMeasurement,
+    Sample,
+    Track,
+    build_samples,
+    build_tracks,
+    track_for,
+)
 
 
 @dataclass
@@ -103,9 +115,13 @@ def _front_normal_in_board(tracks: list[Track]) -> np.ndarray:
     return np.array([0.0, 0.0, -1.0 if votes < 0 else 1.0])
 
 
-def _board_pose_from(sensor: Sensor, pose_ref_s: np.ndarray, measurement, front: np.ndarray) -> np.ndarray | None:
+def _board_pose_from(
+    sensor: Sensor, pose_ref_s: np.ndarray, measurement, front: np.ndarray
+) -> np.ndarray | None:
     if isinstance(measurement, CameraMeasurement):
-        obs = CameraObservation(sensor.name, 0.0, "", measurement.pixels, measurement.board_points)
+        obs = CameraObservation(
+            sensor.name, 0.0, "", measurement.pixels, measurement.board_points
+        )
         t = obs.board_pose(sensor.camera_matrix)
         return None if t is None else pose_ref_s @ t
     centre = geometry.transform_points(pose_ref_s, measurement.centre[None])[0]
@@ -114,19 +130,28 @@ def _board_pose_from(sensor: Sensor, pose_ref_s: np.ndarray, measurement, front:
     return geometry.pose(geometry.frame_from_normal(z), centre)
 
 
-def _thin(samples: list[Sample], board_poses: list[np.ndarray], opts: SolveOptions) -> list[int]:
+def _thin(
+    samples: list[Sample], board_poses: list[np.ndarray], opts: SolveOptions
+) -> list[int]:
     """Keep at most ``max_per_bin`` samples per (board, sensor set, position, orientation) bin."""
     bins: dict[tuple, list[int]] = defaultdict(list)
     for i, (s, t) in enumerate(zip(samples, board_poses)):
         pos = tuple(np.round(t[:3, 3] / opts.bin_position).astype(int))
-        ang = tuple(np.round(np.degrees(geometry.to_vector(t)[:3]) / opts.bin_angle_deg).astype(int))
+        ang = tuple(
+            np.round(np.degrees(geometry.to_vector(t)[:3]) / opts.bin_angle_deg).astype(
+                int
+            )
+        )
         bins[(s.board, s.sensors, pos, ang)].append(i)
     keep = []
     for idx in bins.values():
         if len(idx) <= opts.max_per_bin:
             keep.extend(idx)
         else:
-            keep.extend(idx[int(round(k))] for k in np.linspace(0, len(idx) - 1, opts.max_per_bin))
+            keep.extend(
+                idx[int(np.rint(k))]
+                for k in np.linspace(0, len(idx) - 1, opts.max_per_bin)
+            )
     return sorted(keep)
 
 
@@ -144,39 +169,63 @@ class _Group:
 
 
 class _Problem:
-    def __init__(self, sensors, tracks, samples, init_poses, init_offsets, init_boards, front, opts, reference,
-                 fixed: bool = False):
+    def __init__(
+        self,
+        sensors,
+        tracks,
+        samples,
+        init_poses,
+        init_offsets,
+        init_boards,
+        front,
+        opts,
+        reference,
+        fixed: bool = False,
+    ):
         self.sensors = sensors
         self.samples = samples
         self.opts = opts
         self.reference = reference
         self.front = front
         self.fixed_poses = {n: init_poses[n] for n in sensors} if fixed else {}
-        self.fixed_offsets = {n: init_offsets.get(n, 0.0) for n in sensors} if fixed else {}
+        self.fixed_offsets = (
+            {n: init_offsets.get(n, 0.0) for n in sensors} if fixed else {}
+        )
         self.free = [] if fixed else [n for n in sorted(sensors) if n != reference]
         self.index = {n: i for i, n in enumerate(self.free)}
         self.n_free = len(self.free)
         self.n_boards = len(samples)
         self.ref_pose = init_poses[reference]
         self.x0 = np.concatenate(
-            [np.concatenate([geometry.to_vector(init_poses[n]) for n in self.free]) if self.free else np.zeros(0),
-             np.array([init_offsets.get(n, 0.0) for n in self.free]),
-             np.concatenate([geometry.to_vector(t) for t in init_boards])])
-        self.camera_seen = np.array([any(sensors[n].kind == "camera" for n in s.sensors) for s in samples])
+            [
+                np.concatenate([geometry.to_vector(init_poses[n]) for n in self.free])
+                if self.free
+                else np.zeros(0),
+                np.array([init_offsets.get(n, 0.0) for n in self.free]),
+                np.concatenate([geometry.to_vector(t) for t in init_boards]),
+            ]
+        )
+        self.camera_seen = np.array(
+            [any(sensors[n].kind == "camera" for n in s.sensors) for s in samples]
+        )
         self.board_prior = np.array([geometry.to_vector(t)[:3] for t in init_boards])
 
         per_track: dict[int, list[tuple[int, float]]] = defaultdict(list)
         track_ids = {id(t): t for t in tracks}
         for i, s in enumerate(samples):
             for name in s.sensors:
-                track = track_for(tracks, name, s.board, s.time, init_offsets.get(name, 0.0))
+                track = track_for(
+                    tracks, name, s.board, s.time, init_offsets.get(name, 0.0)
+                )
                 if track is not None:
                     per_track[id(track)].append((i, s.time))
         row = 0
         self.groups: list[_Group] = []
         for key, items in per_track.items():
             track = track_ids[key]
-            width = 6 if track.kind == "lidar" else 2 * len(track.arrays()["board_points"])
+            width = (
+                6 if track.kind == "lidar" else 2 * len(track.arrays()["board_points"])
+            )
             k = len(items)
             times = np.array([t for _, t in items])
             # Validity is decided once, with a margin, and never re-evaluated: a block that
@@ -184,10 +233,22 @@ class _Problem:
             # biases offsets toward shrinking the overlap.
             off = init_offsets.get(track.sensor.name, 0.0)
             margin = opts.offset_margin
-            active = (track.valid_at(times + off) & track.valid_at(times + off - margin)
-                      & track.valid_at(times + off + margin))
-            self.groups.append(_Group(track, track.sensor.name, np.array([i for i, _ in items]),
-                                      times, row + width * np.arange(k), width, active))
+            active = (
+                track.valid_at(times + off)
+                & track.valid_at(times + off - margin)
+                & track.valid_at(times + off + margin)
+            )
+            self.groups.append(
+                _Group(
+                    track,
+                    track.sensor.name,
+                    np.array([i for i, _ in items]),
+                    times,
+                    row + width * np.arange(k),
+                    width,
+                    active,
+                )
+            )
             row += width * k
         self.prior_samples = np.flatnonzero(~self.camera_seen)
         self.prior_row = row
@@ -205,11 +266,11 @@ class _Problem:
             rot[name], trans[name] = p[:3, :3], p[:3, 3]
             offsets[name] = self.fixed_offsets[name]
         for name, i in self.index.items():
-            v = x[6 * i:6 * i + 6]
+            v = x[6 * i : 6 * i + 6]
             rot[name] = Rotation.from_rotvec(v[:3]).as_matrix()
             trans[name] = v[3:6]
             offsets[name] = float(x[6 * n + i])
-        boards = x[7 * n:].reshape(-1, 6)
+        boards = x[7 * n :].reshape(-1, 6)
         return rot, trans, offsets, boards
 
     def poses(self, x):
@@ -218,7 +279,9 @@ class _Problem:
         board_poses = [geometry.from_vector(b) for b in boards]
         return poses, offsets, board_poses
 
-    def _group_residuals(self, g: _Group, rot, trans, offsets, board_rot, board_t) -> np.ndarray:
+    def _group_residuals(
+        self, g: _Group, rot, trans, offsets, board_rot, board_t
+    ) -> np.ndarray:
         rs, ts = rot[g.sensor], trans[g.sensor]
         tq = g.times + offsets[g.sensor]
         valid = g.active
@@ -229,13 +292,24 @@ class _Problem:
             n = g.track.interp("normal", tq)
             n /= np.linalg.norm(n, axis=1, keepdims=True)
             pred_n = r_sb @ self.front
-            r = np.hstack([(t_sb - c) / self.opts.sigma_centre, (pred_n - n) / self.opts.sigma_normal])
+            r = np.hstack(
+                [
+                    (t_sb - c) / self.opts.sigma_centre,
+                    (pred_n - n) / self.opts.sigma_normal,
+                ]
+            )
         else:
             pts = g.track.arrays()["board_points"]
             cam = np.einsum("kij,pj->kpi", r_sb, pts) + t_sb[:, None, :]
             k = g.track.sensor.camera_matrix
             z = np.maximum(cam[..., 2], 1e-3)
-            uv = np.stack([k[0, 0] * cam[..., 0] / z + k[0, 2], k[1, 1] * cam[..., 1] / z + k[1, 2]], axis=-1)
+            uv = np.stack(
+                [
+                    k[0, 0] * cam[..., 0] / z + k[0, 2],
+                    k[1, 1] * cam[..., 1] / z + k[1, 2],
+                ],
+                axis=-1,
+            )
             meas = g.track.interp("pixels", tq)
             r = ((uv - meas) / self.opts.sigma_pixel).reshape(len(tq), -1)
         r[~valid] = 0.0
@@ -248,12 +322,18 @@ class _Problem:
         out = np.empty(self.m)
         for g in self.groups:
             r = self._group_residuals(g, rot, trans, offsets, board_rot, board_t)
-            out[g.rows[0]:g.rows[0] + r.size] = r.ravel()
+            out[g.rows[0] : g.rows[0] + r.size] = r.ravel()
         if len(self.prior_samples):
-            out[self.prior_row:self.offset_row] = (
-                (boards[self.prior_samples, :3] - self.board_prior[self.prior_samples]) / 10.0).ravel()
+            out[self.prior_row : self.offset_row] = (
+                (boards[self.prior_samples, :3] - self.board_prior[self.prior_samples])
+                / 10.0
+            ).ravel()
         for name, i in self.index.items():
-            sigma = self.opts.offset_prior_ptp if self.sensors[name].ptp else self.opts.offset_prior
+            sigma = (
+                self.opts.offset_prior_ptp
+                if self.sensors[name].ptp
+                else self.opts.offset_prior
+            )
             out[self.offset_row + i] = offsets[name] / sigma
         return out
 
@@ -263,7 +343,7 @@ class _Problem:
         out = []
         for g in self.groups:
             r = self._group_residuals(g, rot, trans, offsets, board_rot, boards[:, 3:])
-            out.append((g, np.sqrt(np.mean(r ** 2, axis=1))))
+            out.append((g, np.sqrt(np.mean(r**2, axis=1))))
         return out
 
     def sparsity(self):
@@ -274,14 +354,14 @@ class _Problem:
             free = g.sensor in self.index
             k = self.index.get(g.sensor)
             for b, r in zip(g.samples, g.rows):
-                sp[r:r + g.width, base + 6 * b:base + 6 * b + 6] = 1
+                sp[r : r + g.width, base + 6 * b : base + 6 * b + 6] = 1
                 if free:
-                    sp[r:r + g.width, 6 * k:6 * k + 6] = 1
-                    sp[r:r + g.width, 6 * self.n_free + k] = 1
+                    sp[r : r + g.width, 6 * k : 6 * k + 6] = 1
+                    sp[r : r + g.width, 6 * self.n_free + k] = 1
         for j, b in enumerate(self.prior_samples):
             r = self.prior_row + 3 * j
-            sp[r:r + 3, base + 6 * b:base + 6 * b + 3] = 1
-        for name, i in self.index.items():
+            sp[r : r + 3, base + 6 * b : base + 6 * b + 3] = 1
+        for i in self.index.values():
             sp[self.offset_row + i, 6 * self.n_free + i] = 1
         return sp.tocsr()
 
@@ -302,20 +382,22 @@ def _covariance(problem: _Problem, jac, cost: float) -> tuple[dict, dict]:
     for k in range(problem.n_boards):
         sl = slice(m + 6 * k, m + 6 * k + 6)
         blk = h[sl, sl].toarray()
-        cols = h_sb[:, 6 * k:6 * k + 6]
+        cols = h_sb[:, 6 * k : 6 * k + 6]
         schur -= cols @ np.linalg.pinv(blk) @ cols.T
     # Track smoothing makes neighbouring samples share detections, so residuals are not
     # independent; inflate by the number of samples one smoothing window spans.
     inflation = max(1.0, problem.opts.smooth_window / problem.opts.sample_step)
     cov = np.linalg.pinv(schur) * s2 * inflation
     for name, i in problem.index.items():
-        c = cov[6 * i:6 * i + 6, 6 * i:6 * i + 6]
+        c = cov[6 * i : 6 * i + 6, 6 * i : 6 * i + 6]
         rot[name] = float(np.degrees(np.sqrt(max(np.trace(c[:3, :3]), 0.0))))
         trans[name] = float(np.sqrt(max(np.trace(c[3:, 3:]), 0.0)))
     return rot, trans
 
 
-def _slow_enough(tracks: list[Track], sample: Sample, offsets: dict[str, float], max_speed: float) -> bool:
+def _slow_enough(
+    tracks: list[Track], sample: Sample, offsets: dict[str, float], max_speed: float
+) -> bool:
     for name in sample.sensors:
         track = track_for(tracks, name, sample.board, sample.time, offsets[name])
         if track is None:
@@ -326,16 +408,22 @@ def _slow_enough(tracks: list[Track], sample: Sample, offsets: dict[str, float],
     return True
 
 
-def prepare(sensors: list[Sensor], observations: list[Observation], opts: SolveOptions,
-            warm_poses: dict[str, np.ndarray] | None = None):
+def prepare(
+    sensors: list[Sensor],
+    observations: list[Observation],
+    opts: SolveOptions,
+    warm_poses: dict[str, np.ndarray] | None = None,
+):
     """Tracks, offsets, samples, initial poses and boards: everything before the solve."""
     by_name = {s.name: s for s in sensors}
     if len(by_name) != len(sensors):
         raise ValueError("sensor names must be unique")
-    reference = opts.reference or sorted(by_name)[0]
+    reference = opts.reference or min(by_name)
     if reference not in by_name:
         raise ValueError(f"reference sensor {reference!r} is not in the session")
-    tracks = build_tracks(by_name, observations, opts.max_gap, smooth_window=opts.smooth_window)
+    tracks = build_tracks(
+        by_name, observations, opts.max_gap, smooth_window=opts.smooth_window
+    )
     if opts.initial_offsets is not None:
         offsets = {n: float(opts.initial_offsets.get(n, 0.0)) for n in by_name}
     elif opts.estimate_offsets:
@@ -345,17 +433,24 @@ def prepare(sensors: list[Sensor], observations: list[Observation], opts: SolveO
     samples = build_samples(tracks, offsets, opts.sample_step)
     samples = [s for s in samples if _slow_enough(tracks, s, offsets, opts.max_speed)]
     if not samples:
-        raise ValueError("no time where two sensors see the same board; check topics, boards and clocks")
+        raise ValueError(
+            "no time where two sensors see the same board; check topics, boards and clocks"
+        )
     edges = estimate_edges(by_name, tracks, samples, offsets)
-    poses = (dict(warm_poses) if warm_poses is not None
-             else spanning_tree_poses(by_name, edges, reference, opts.reference_pose))
+    poses = (
+        dict(warm_poses)
+        if warm_poses is not None
+        else spanning_tree_poses(by_name, edges, reference, opts.reference_pose)
+    )
     front = _front_normal_in_board(tracks)
     boards, kept = [], []
     for i, s in enumerate(samples):
         t = None
         for name in sorted(s.sensors, key=lambda n: by_name[n].kind != "camera"):
             track = track_for(tracks, name, s.board, s.time, offsets[name])
-            t = _board_pose_from(by_name[name], poses[name], track.at(s.time + offsets[name]), front)
+            t = _board_pose_from(
+                by_name[name], poses[name], track.at(s.time + offsets[name]), front
+            )
             if t is not None:
                 break
         if t is not None:
@@ -363,12 +458,25 @@ def prepare(sensors: list[Sensor], observations: list[Observation], opts: SolveO
             kept.append(i)
     samples = [samples[i] for i in kept]
     keep = _thin(samples, boards, opts)
-    return by_name, reference, tracks, offsets, [samples[i] for i in keep], edges, poses, front, \
-        [boards[i] for i in keep]
+    return (
+        by_name,
+        reference,
+        tracks,
+        offsets,
+        [samples[i] for i in keep],
+        edges,
+        poses,
+        front,
+        [boards[i] for i in keep],
+    )
 
 
-def solve(sensors: list[Sensor], observations: list[Observation], opts: SolveOptions | None = None,
-          fixed_poses: dict[str, np.ndarray] | None = None) -> Solution:
+def solve(
+    sensors: list[Sensor],
+    observations: list[Observation],
+    opts: SolveOptions | None = None,
+    fixed_poses: dict[str, np.ndarray] | None = None,
+) -> Solution:
     """Calibrate every sensor from board observations.
 
     Clock offsets and poses are coupled: the joint solve refines offsets but can stall
@@ -379,30 +487,68 @@ def solve(sensors: list[Sensor], observations: list[Observation], opts: SolveOpt
     opts = SolveOptions() if opts is None else opts
     if fixed_poses is not None:
         # Scoring mode: sensor poses and offsets stay as given; only board poses move.
-        return _solve_once(sensors, observations, opts, warm_poses=fixed_poses, fixed=True)
+        return _solve_once(
+            sensors, observations, opts, warm_poses=fixed_poses, fixed=True
+        )
     solution = _solve_once(sensors, observations, opts)
     if not opts.estimate_offsets or opts.initial_offsets is not None:
         return solution
     for _ in range(max(opts.offset_passes - 1, 0)):
         by_name = {s.name: s for s in sensors}
-        tracks = build_tracks(by_name, observations, opts.max_gap, smooth_window=opts.smooth_window)
-        aligned = align_offsets(by_name, tracks, solution.poses, solution.offsets, solution.reference,
-                                opts.max_offset)
+        tracks = build_tracks(
+            by_name, observations, opts.max_gap, smooth_window=opts.smooth_window
+        )
+        aligned = align_offsets(
+            by_name,
+            tracks,
+            solution.poses,
+            solution.offsets,
+            solution.reference,
+            opts.max_offset,
+        )
         pass_opts = SolveOptions(**{**opts.__dict__, "initial_offsets": aligned})
-        solution = _solve_once(sensors, observations, pass_opts, warm_poses=solution.poses)
+        solution = _solve_once(
+            sensors, observations, pass_opts, warm_poses=solution.poses
+        )
         solution.stats["aligned_offsets"] = aligned
     return solution
 
 
-def _solve_once(sensors: list[Sensor], observations: list[Observation], opts: SolveOptions,
-                warm_poses: dict[str, np.ndarray] | None = None, fixed: bool = False) -> Solution:
+def _solve_once(
+    sensors: list[Sensor],
+    observations: list[Observation],
+    opts: SolveOptions,
+    warm_poses: dict[str, np.ndarray] | None = None,
+    fixed: bool = False,
+) -> Solution:
     by_name, reference, tracks, offsets, samples, edges, poses, front, boards = prepare(
-        sensors, observations, opts, warm_poses)
-    problem = _Problem(by_name, tracks, samples, poses, offsets, boards, front, opts, reference, fixed=fixed)
+        sensors, observations, opts, warm_poses
+    )
+    problem = _Problem(
+        by_name,
+        tracks,
+        samples,
+        poses,
+        offsets,
+        boards,
+        front,
+        opts,
+        reference,
+        fixed=fixed,
+    )
     # Clock offsets sit in a long shallow valley (the per-sample board poses absorb most
     # of a timing error), so the default tolerances stop well short of the minimum.
-    common = dict(jac_sparsity=problem.sparsity(), loss=opts.loss, f_scale=opts.f_scale, x_scale="jac",
-                  method="trf", max_nfev=opts.max_nfev, ftol=1e-12, xtol=1e-10, gtol=1e-10)
+    common = {
+        "jac_sparsity": problem.sparsity(),
+        "loss": opts.loss,
+        "f_scale": opts.f_scale,
+        "x_scale": "jac",
+        "method": "trf",
+        "max_nfev": opts.max_nfev,
+        "ftol": 1e-12,
+        "xtol": 1e-10,
+        "gtol": 1e-10,
+    }
     result = least_squares(problem.residuals, problem.x0, **common)
 
     # Drop residual blocks far outside the noise model, then re-solve.
@@ -419,14 +565,30 @@ def _solve_once(sensors: list[Sensor], observations: list[Observation], opts: So
     for g, rms in problem.block_rms(result.x):
         for b, t, r, a in zip(g.samples, g.times, rms, g.active):
             if a and r > 0:
-                blocks.append(BlockResidual(int(b), g.sensor, samples[b].board, float(t), float(r)))
+                blocks.append(
+                    BlockResidual(
+                        int(b), g.sensor, samples[b].board, float(t), float(r)
+                    )
+                )
     rot, trans = _covariance(problem, result.jac, result.cost)
     return Solution(
-        reference=reference, poses=poses_x, offsets=offsets_x, sigma_rotation_deg=rot,
-        sigma_translation_m=trans, samples=samples, board_poses=boards_x, blocks=blocks,
-        edges_initial={(e.a, e.b): e.t_a_b for e in edges}, rejected_blocks=rejected,
+        reference=reference,
+        poses=poses_x,
+        offsets=offsets_x,
+        sigma_rotation_deg=rot,
+        sigma_translation_m=trans,
+        samples=samples,
+        board_poses=boards_x,
+        blocks=blocks,
+        edges_initial={(e.a, e.b): e.t_a_b for e in edges},
+        rejected_blocks=rejected,
         cost=float(result.cost),
-        stats={"nfev": int(result.nfev), "status": int(result.status), "samples": len(samples),
-               "residual_blocks": len(blocks), "initial_offsets": offsets,
-               "dropped_detections": int(sum(getattr(t, "dropped", 0) for t in tracks))},
+        stats={
+            "nfev": int(result.nfev),
+            "status": int(result.status),
+            "samples": len(samples),
+            "residual_blocks": len(blocks),
+            "initial_offsets": offsets,
+            "dropped_detections": int(sum(getattr(t, "dropped", 0) for t in tracks)),
+        },
     )

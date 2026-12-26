@@ -35,7 +35,9 @@ class EdgeEstimate:
     total: int
 
 
-def _profile_at(track: Track, times: np.ndarray, offset: float, step: float) -> np.ndarray:
+def _profile_at(
+    track: Track, times: np.ndarray, offset: float, step: float
+) -> np.ndarray:
     """Speed and arm-scaled turn rate at ``times + offset``; both independent of rotation."""
     grid, speed, turn = track.motion_profile(step)
     q = times + offset
@@ -43,11 +45,13 @@ def _profile_at(track: Track, times: np.ndarray, offset: float, step: float) -> 
     inside = (q >= grid[0]) & (q <= grid[-1])
     idx = np.clip(np.round((q - grid[0]) / step).astype(int), 0, len(grid) - 1)
     out[: len(times)][inside] = speed[idx[inside]]
-    out[len(times):][inside] = turn[idx[inside]] * NORMAL_ARM_M
+    out[len(times) :][inside] = turn[idx[inside]] * NORMAL_ARM_M
     return out
 
 
-def _centre_normal_series(track: Track, times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _centre_normal_series(
+    track: Track, times: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Board centre and sensor-facing normal of ``track`` at ``times`` (NaN where uncovered)."""
     c = track.centres()
     n = track.normals()
@@ -64,7 +68,9 @@ def _centre_normal_series(track: Track, times: np.ndarray) -> tuple[np.ndarray, 
     return out_c, out_n
 
 
-def edge_offset(track_a: Track, track_b: Track, max_offset: float, step: float) -> tuple[float, float]:
+def edge_offset(
+    track_a: Track, track_b: Track, max_offset: float, step: float
+) -> tuple[float, float]:
     """Offset ``d_b - d_a`` that best aligns the two board paths rigidly, and a confidence.
 
     For each candidate lag the two tracks are sampled at matching times and aligned with
@@ -101,8 +107,8 @@ def edge_offset(track_a: Track, track_b: Track, max_offset: float, step: float) 
     median = float(np.median(costs[finite]))
     confidence = max(0.0, 1.0 - costs[best] / median) if median > 0 else 0.0
     lag = float(lags[best])
-    if 0 < best < len(lags) - 1 and np.all(np.isfinite(costs[best - 1:best + 2])):
-        y0, y1, y2 = costs[best - 1:best + 2]
+    if 0 < best < len(lags) - 1 and np.all(np.isfinite(costs[best - 1 : best + 2])):
+        y0, y1, y2 = costs[best - 1 : best + 2]
         denom = y0 - 2 * y1 + y2
         if denom > 0:
             lag += 0.5 * (y0 - y2) / denom * step
@@ -111,12 +117,17 @@ def edge_offset(track_a: Track, track_b: Track, max_offset: float, step: float) 
     return lag, confidence
 
 
-def estimate_offsets(sensors: dict[str, Sensor], tracks: list[Track], reference: str,
-                     max_offset: float = 0.3, step: float = 0.02) -> dict[str, float]:
+def estimate_offsets(
+    sensors: dict[str, Sensor],
+    tracks: list[Track],
+    reference: str,
+    max_offset: float = 0.3,
+    step: float = 0.02,
+) -> dict[str, float]:
     """Per-sensor clock offsets relative to ``reference`` (PTP sensors stay at zero)."""
     edges: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     for i, ta in enumerate(tracks):
-        for tb in tracks[i + 1:]:
+        for tb in tracks[i + 1 :]:
             if ta.board != tb.board or ta.sensor.name == tb.sensor.name:
                 continue
             lag, corr = edge_offset(ta, tb, max_offset, step)
@@ -153,15 +164,26 @@ def _centre_normal(track: Track, measurement) -> tuple[np.ndarray, np.ndarray] |
     assert isinstance(measurement, CameraMeasurement)
     from .observations import CameraObservation
 
-    obs = CameraObservation(track.sensor.name, 0.0, track.board, measurement.pixels, measurement.board_points)
+    obs = CameraObservation(
+        track.sensor.name,
+        0.0,
+        track.board,
+        measurement.pixels,
+        measurement.board_points,
+    )
     t = obs.board_pose(track.sensor.camera_matrix)
     if t is None:
         return None
     return t[:3, 3], geometry.orient_toward_origin(t[:3, 3], t[:3, 2])
 
 
-def correspondences(tracks: list[Track], samples: list[Sample], a: str, b: str,
-                    offsets: dict[str, float]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def correspondences(
+    tracks: list[Track],
+    samples: list[Sample],
+    a: str,
+    b: str,
+    offsets: dict[str, float],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Time-aligned (centre, normal) pairs of sensors ``a`` and ``b``."""
     ca, na, cb, nb = [], [], [], []
     for s in samples:
@@ -193,8 +215,17 @@ def _front_ok(t_a_b: np.ndarray, cb: np.ndarray, nb: np.ndarray) -> bool:
     return bool(np.mean(facing > 0) > 0.8)
 
 
-def estimate_edge(ca, na, cb, nb, a: str, b: str, threshold: float = 0.08,
-                  iterations: int = 200, rng: np.random.Generator | None = None) -> EdgeEstimate | None:
+def estimate_edge(
+    ca,
+    na,
+    cb,
+    nb,
+    a: str,
+    b: str,
+    threshold: float = 0.08,
+    iterations: int = 200,
+    rng: np.random.Generator | None = None,
+) -> EdgeEstimate | None:
     """``T_a_b`` from matched centres and normals, robust to outliers."""
     n = len(ca)
     if n < 1:
@@ -217,18 +248,24 @@ def estimate_edge(ca, na, cb, nb, a: str, b: str, threshold: float = 0.08,
         return None
     idx = np.flatnonzero(best_inliers)
     t = geometry.kabsch(_augmented(cb[idx], nb[idx]), _augmented(ca[idx], na[idx]))
-    if not _front_ok(t, cb[idx], nb[idx]) or not _front_ok(geometry.invert(t), ca[idx], na[idx]):
+    if not _front_ok(t, cb[idx], nb[idx]) or not _front_ok(
+        geometry.invert(t), ca[idx], na[idx]
+    ):
         return None
-    return EdgeEstimate(a, b, t, int(len(idx)), n)
+    return EdgeEstimate(a, b, t, len(idx), n)
 
 
-def estimate_edges(sensors: dict[str, Sensor], tracks: list[Track], samples: list[Sample],
-                   offsets: dict[str, float]) -> list[EdgeEstimate]:
+def estimate_edges(
+    sensors: dict[str, Sensor],
+    tracks: list[Track],
+    samples: list[Sample],
+    offsets: dict[str, float],
+) -> list[EdgeEstimate]:
     """An estimate for every sensor pair that shares samples."""
     names = sorted(sensors)
     edges = []
     for i, a in enumerate(names):
-        for b in names[i + 1:]:
+        for b in names[i + 1 :]:
             ca, na, cb, nb = correspondences(tracks, samples, a, b, offsets)
             if len(ca) == 0:
                 continue
@@ -238,15 +275,21 @@ def estimate_edges(sensors: dict[str, Sensor], tracks: list[Track], samples: lis
     return edges
 
 
-def spanning_tree_poses(sensors: dict[str, Sensor], edges: list[EdgeEstimate], reference: str,
-                        reference_pose: np.ndarray | None = None) -> dict[str, np.ndarray]:
+def spanning_tree_poses(
+    sensors: dict[str, Sensor],
+    edges: list[EdgeEstimate],
+    reference: str,
+    reference_pose: np.ndarray | None = None,
+) -> dict[str, np.ndarray]:
     """Sensor poses in the reference frame from the best-supported edges (Prim)."""
     poses = {reference: np.eye(4) if reference_pose is None else reference_pose}
     adjacency: dict[str, list[tuple[int, str, np.ndarray]]] = defaultdict(list)
     for e in edges:
         adjacency[e.a].append((e.inliers, e.b, e.t_a_b))
         adjacency[e.b].append((e.inliers, e.a, geometry.invert(e.t_a_b)))
-    heap = [(-w, i, reference, dst, t) for i, (w, dst, t) in enumerate(adjacency[reference])]
+    heap = [
+        (-w, i, reference, dst, t) for i, (w, dst, t) in enumerate(adjacency[reference])
+    ]
     heapq.heapify(heap)
     counter = len(heap)
     while heap:
@@ -267,9 +310,15 @@ def spanning_tree_poses(sensors: dict[str, Sensor], edges: list[EdgeEstimate], r
     return poses
 
 
-def align_offsets(sensors: dict[str, Sensor], tracks: list[Track], poses: dict[str, np.ndarray],
-                  offsets: dict[str, float], reference: str, max_offset: float = 0.3,
-                  step: float = 0.005) -> dict[str, float]:
+def align_offsets(
+    sensors: dict[str, Sensor],
+    tracks: list[Track],
+    poses: dict[str, np.ndarray],
+    offsets: dict[str, float],
+    reference: str,
+    max_offset: float = 0.3,
+    step: float = 0.005,
+) -> dict[str, float]:
     """Re-estimate clock offsets once sensor poses are known.
 
     With poses in hand, each sensor's board centres can be compared with an anchor
@@ -279,10 +328,13 @@ def align_offsets(sensors: dict[str, Sensor], tracks: list[Track], poses: dict[s
     sensor that never overlaps the reference is timed through a neighbour. The search is
     a grid over ``+-max_offset`` around the current value with a parabolic refinement.
     """
+
     def ref_series(track: Track, times: np.ndarray, offset: float):
         c, _ = _centre_normal_series(track, times + offset)
         pose = poses[track.sensor.name]
-        return geometry.transform_points(pose, np.nan_to_num(c)) + np.where(np.isfinite(c), 0, np.nan)
+        return geometry.transform_points(pose, np.nan_to_num(c)) + np.where(
+            np.isfinite(c), 0, np.nan
+        )
 
     done = {reference: offsets.get(reference, 0.0)}
     pending = [n for n in sorted(sensors) if n != reference]
@@ -296,9 +348,19 @@ def align_offsets(sensors: dict[str, Sensor], tracks: list[Track], poses: dict[s
                 continue
             best_lag, best_support = None, 0
             for track in [t for t in tracks if t.sensor.name == name]:
-                for anchor in [t for t in tracks if t.sensor.name in done and t.board == track.board]:
-                    start = max(track.span()[0] - offsets.get(name, 0.0), anchor.span()[0] - done[anchor.sensor.name])
-                    end = min(track.span()[1] - offsets.get(name, 0.0), anchor.span()[1] - done[anchor.sensor.name])
+                for anchor in [
+                    t
+                    for t in tracks
+                    if t.sensor.name in done and t.board == track.board
+                ]:
+                    start = max(
+                        track.span()[0] - offsets.get(name, 0.0),
+                        anchor.span()[0] - done[anchor.sensor.name],
+                    )
+                    end = min(
+                        track.span()[1] - offsets.get(name, 0.0),
+                        anchor.span()[1] - done[anchor.sensor.name],
+                    )
                     if end - start < 4 * max_offset:
                         continue
                     times = np.arange(start + max_offset, end - max_offset, 0.05)
@@ -307,7 +369,9 @@ def align_offsets(sensors: dict[str, Sensor], tracks: list[Track], poses: dict[s
                     if ok_a.sum() < 20 or np.ptp(ca[ok_a], axis=0).max() < 0.3:
                         continue
                     origin = poses[name][:3, 3]
-                    lags = offsets.get(name, 0.0) + np.arange(-max_offset, max_offset + step / 4, step)
+                    lags = offsets.get(name, 0.0) + np.arange(
+                        -max_offset, max_offset + step / 4, step
+                    )
                     costs = np.full(len(lags), np.inf)
                     for i, lag in enumerate(lags):
                         cb = ref_series(track, times, lag)
@@ -324,8 +388,10 @@ def align_offsets(sensors: dict[str, Sensor], tracks: list[Track], poses: dict[s
                         continue
                     k = int(np.argmin(costs))
                     lag = float(lags[k])
-                    if 0 < k < len(lags) - 1 and np.all(np.isfinite(costs[k - 1:k + 2])):
-                        y0, y1, y2 = costs[k - 1:k + 2]
+                    if 0 < k < len(lags) - 1 and np.all(
+                        np.isfinite(costs[k - 1 : k + 2])
+                    ):
+                        y0, y1, y2 = costs[k - 1 : k + 2]
                         denom = y0 - 2 * y1 + y2
                         if denom > 0:
                             lag += 0.5 * (y0 - y2) / denom * step

@@ -31,12 +31,16 @@ class Sensor:
     kind: str  # "lidar" or "camera"
     frame_id: str = ""
     ptp: bool = False
-    camera_matrix: np.ndarray | None = None  # 3x3, rectified (distortion is zero on the wire)
+    camera_matrix: np.ndarray | None = (
+        None  # 3x3, rectified (distortion is zero on the wire)
+    )
     image_size: tuple[int, int] | None = None  # (width, height)
 
     def __post_init__(self):
         if self.kind not in ("lidar", "camera"):
-            raise ValueError(f"sensor {self.name!r}: kind must be 'lidar' or 'camera', got {self.kind!r}")
+            raise ValueError(
+                f"sensor {self.name!r}: kind must be 'lidar' or 'camera', got {self.kind!r}"
+            )
         if self.kind == "camera" and self.camera_matrix is None:
             raise ValueError(f"camera {self.name!r} needs a camera matrix")
 
@@ -83,12 +87,19 @@ class CameraObservation:
 Observation = LidarObservation | CameraObservation
 
 
-def lidar_observation_from_pose(sensor: str, stamp: float, board: str, t_sensor_board: np.ndarray,
-                                fit_residual: float = float("nan")) -> LidarObservation:
+def lidar_observation_from_pose(
+    sensor: str,
+    stamp: float,
+    board: str,
+    t_sensor_board: np.ndarray,
+    fit_residual: float = float("nan"),
+) -> LidarObservation:
     """Reduce a fitted LiDAR board pose to centre and sensor-facing normal."""
     centre = t_sensor_board[:3, 3].copy()
     normal = geometry.orient_toward_origin(centre, t_sensor_board[:3, 2].copy())
-    return LidarObservation(sensor, float(stamp), board, centre, normal, float(fit_residual))
+    return LidarObservation(
+        sensor, float(stamp), board, centre, normal, float(fit_residual)
+    )
 
 
 # --- JSON lines -------------------------------------------------------------
@@ -97,13 +108,21 @@ def lidar_observation_from_pose(sensor: str, stamp: float, board: str, t_sensor_
 def _encode(obs: Observation) -> dict:
     if isinstance(obs, LidarObservation):
         return {
-            "kind": "lidar", "sensor": obs.sensor, "stamp": obs.stamp, "board": obs.board,
-            "centre": obs.centre.tolist(), "normal": obs.normal.tolist(),
+            "kind": "lidar",
+            "sensor": obs.sensor,
+            "stamp": obs.stamp,
+            "board": obs.board,
+            "centre": obs.centre.tolist(),
+            "normal": obs.normal.tolist(),
             "fit_residual": None if np.isnan(obs.fit_residual) else obs.fit_residual,
         }
     return {
-        "kind": "camera", "sensor": obs.sensor, "stamp": obs.stamp, "board": obs.board,
-        "pixels": obs.pixels.tolist(), "board_points": obs.board_points.tolist(),
+        "kind": "camera",
+        "sensor": obs.sensor,
+        "stamp": obs.stamp,
+        "board": obs.board,
+        "pixels": obs.pixels.tolist(),
+        "board_points": obs.board_points.tolist(),
         "marker_ids": list(obs.marker_ids),
     }
 
@@ -113,14 +132,20 @@ def _decode(data: dict) -> Observation:
     if kind == "lidar":
         residual = data.get("fit_residual")
         return LidarObservation(
-            data["sensor"], float(data["stamp"]), data["board"],
-            np.asarray(data["centre"], dtype=float), np.asarray(data["normal"], dtype=float),
+            data["sensor"],
+            float(data["stamp"]),
+            data["board"],
+            np.asarray(data["centre"], dtype=float),
+            np.asarray(data["normal"], dtype=float),
             float("nan") if residual is None else float(residual),
         )
     if kind == "camera":
         return CameraObservation(
-            data["sensor"], float(data["stamp"]), data["board"],
-            np.asarray(data["pixels"], dtype=float), np.asarray(data["board_points"], dtype=float),
+            data["sensor"],
+            float(data["stamp"]),
+            data["board"],
+            np.asarray(data["pixels"], dtype=float),
+            np.asarray(data["board_points"], dtype=float),
             tuple(int(i) for i in data.get("marker_ids", ())),
         )
     raise ValueError(f"unknown observation kind {kind!r}")
@@ -128,8 +153,13 @@ def _decode(data: dict) -> Observation:
 
 def encode_sensor(sensor: Sensor) -> dict:
     return {
-        "name": sensor.name, "kind": sensor.kind, "frame_id": sensor.frame_id, "ptp": sensor.ptp,
-        "camera_matrix": None if sensor.camera_matrix is None else np.asarray(sensor.camera_matrix).tolist(),
+        "name": sensor.name,
+        "kind": sensor.kind,
+        "frame_id": sensor.frame_id,
+        "ptp": sensor.ptp,
+        "camera_matrix": None
+        if sensor.camera_matrix is None
+        else np.asarray(sensor.camera_matrix).tolist(),
         "image_size": None if sensor.image_size is None else list(sensor.image_size),
     }
 
@@ -138,18 +168,22 @@ def decode_sensor(data: dict) -> Sensor:
     matrix = data.get("camera_matrix")
     size = data.get("image_size")
     return Sensor(
-        data["name"], data["kind"], data.get("frame_id", ""), bool(data.get("ptp", False)),
+        data["name"],
+        data["kind"],
+        data.get("frame_id", ""),
+        bool(data.get("ptp", False)),
         None if matrix is None else np.asarray(matrix, dtype=float),
         None if size is None else (int(size[0]), int(size[1])),
     )
 
 
-def save(path: str | Path, sensors: list[Sensor], observations: list[Observation]) -> None:
+def save(
+    path: str | Path, sensors: list[Sensor], observations: list[Observation]
+) -> None:
     """Write sensors and observations as JSON lines (first line: sensors)."""
     with open(path, "w") as out:
         out.write(json.dumps({"sensors": [encode_sensor(s) for s in sensors]}) + "\n")
-        for obs in observations:
-            out.write(json.dumps(_encode(obs)) + "\n")
+        out.writelines(json.dumps(_encode(obs)) + "\n" for obs in observations)
 
 
 def load(path: str | Path) -> tuple[list[Sensor], list[Observation]]:

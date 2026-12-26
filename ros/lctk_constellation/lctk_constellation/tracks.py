@@ -12,6 +12,7 @@ is read (``t + offset``), so samples are built once and re-read as offsets chang
 
 from __future__ import annotations
 
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -35,8 +36,14 @@ class CameraMeasurement:
 class Track:
     """One sensor's observations of one board."""
 
-    def __init__(self, sensor: Sensor, board: str, observations: list[Observation], max_gap: float,
-                 smooth_window: float = 0.5):
+    def __init__(
+        self,
+        sensor: Sensor,
+        board: str,
+        observations: list[Observation],
+        max_gap: float,
+        smooth_window: float = 0.5,
+    ):
         if not observations:
             raise ValueError("a track needs at least one observation")
         ordered = sorted(observations, key=lambda o: o.stamp)
@@ -62,19 +69,29 @@ class Track:
         """
         if not hasattr(self, "_arrays"):
             if self.kind == "lidar":
-                raw = np.hstack([np.array([o.centre for o in self.observations]),
-                                 np.array([o.normal for o in self.observations])])
+                raw = np.hstack(
+                    [
+                        np.array([o.centre for o in self.observations]),
+                        np.array([o.normal for o in self.observations]),
+                    ]
+                )
                 keep = _inliers(self.stamps, raw, self.smooth_window, self.max_gap)
                 self.dropped = int((~keep).sum())
-                grid, smooth = _smooth(self.stamps[keep], raw[keep], self.smooth_window, self.max_gap)
-                normal = smooth[:, 3:] / np.linalg.norm(smooth[:, 3:], axis=1, keepdims=True)
+                grid, smooth = _smooth(
+                    self.stamps[keep], raw[keep], self.smooth_window, self.max_gap
+                )
+                normal = smooth[:, 3:] / np.linalg.norm(
+                    smooth[:, 3:], axis=1, keepdims=True
+                )
                 self._arrays = {"grid": grid, "centre": smooth[:, :3], "normal": normal}
             else:
                 pixels = np.array([o.pixels for o in self.observations])
                 raw = pixels.reshape(len(pixels), -1)
                 keep = _inliers(self.stamps, raw, self.smooth_window, self.max_gap)
                 self.dropped = int((~keep).sum())
-                grid, flat = _smooth(self.stamps[keep], raw[keep], self.smooth_window, self.max_gap)
+                grid, flat = _smooth(
+                    self.stamps[keep], raw[keep], self.smooth_window, self.max_gap
+                )
                 self._arrays = {
                     "grid": grid,
                     "pixels": flat.reshape((len(grid),) + pixels.shape[1:]),
@@ -114,7 +131,9 @@ class Track:
             return float("nan")
         return float(np.linalg.norm(np.polyfit(times[ok], n[ok], 1)[0]))
 
-    def motion_profile(self, step: float = 0.02, window: float = 0.6) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def motion_profile(
+        self, step: float = 0.02, window: float = 0.6
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Board speed (m/s) and normal turn rate (rad/s) on a uniform grid, computed once.
 
         Centres and normals are resampled onto the grid, then differentiated over
@@ -128,18 +147,26 @@ class Track:
             return cache[key]
         start, end = self.span()
         times = np.arange(start, end + step / 2, step)
-        half = max(int(round(window / 2 / step)), 1)
+        half = max(int(np.rint(window / 2 / step)), 1)
         speed = np.full(len(times), np.nan)
         turn = np.full(len(times), np.nan)
         if len(times) > 2 * half and len(self.stamps) >= 3:
             valid = self.valid_at(times)
-            c = np.column_stack([np.interp(times, self.stamps, self.centres()[:, i]) for i in range(3)])
-            n = np.column_stack([np.interp(times, self.stamps, self.normals()[:, i]) for i in range(3)])
+            c = np.column_stack(
+                [np.interp(times, self.stamps, self.centres()[:, i]) for i in range(3)]
+            )
+            n = np.column_stack(
+                [np.interp(times, self.stamps, self.normals()[:, i]) for i in range(3)]
+            )
             span = 2 * half * step
-            speed[half:-half] = np.linalg.norm(c[2 * half:] - c[:-2 * half], axis=1) / span
-            turn[half:-half] = np.linalg.norm(n[2 * half:] - n[:-2 * half], axis=1) / span
+            speed[half:-half] = (
+                np.linalg.norm(c[2 * half :] - c[: -2 * half], axis=1) / span
+            )
+            turn[half:-half] = (
+                np.linalg.norm(n[2 * half :] - n[: -2 * half], axis=1) / span
+            )
             ok = valid.copy()
-            ok[half:-half] &= valid[2 * half:] & valid[:-2 * half]
+            ok[half:-half] &= valid[2 * half :] & valid[: -2 * half]
             ok[:half] = False
             ok[-half:] = False
             speed[~ok] = np.nan
@@ -164,7 +191,9 @@ class Track:
         values, grid = arr[key], arr["grid"]
         flat = values.reshape(len(values), -1)
         if len(grid) == 1:
-            return np.repeat(flat, len(times), axis=0).reshape((len(times),) + values.shape[1:])
+            return np.repeat(flat, len(times), axis=0).reshape(
+                (len(times),) + values.shape[1:]
+            )
         out = np.empty((len(times), flat.shape[1]))
         for c in range(flat.shape[1]):
             out[:, c] = np.interp(times, grid, flat[:, c])
@@ -212,7 +241,9 @@ class Track:
             centre = self.interp("centre", q)[0]
             normal = self.interp("normal", q)[0]
             return LidarMeasurement(centre, normal / np.linalg.norm(normal))
-        return CameraMeasurement(self.interp("pixels", q)[0], self.arrays()["board_points"])
+        return CameraMeasurement(
+            self.interp("pixels", q)[0], self.arrays()["board_points"]
+        )
 
     def speed(self, t: float, window: float = 0.6) -> float:
         """Board speed (m/s) around time ``t``: a line fit to the centres within ``window``.
@@ -236,8 +267,13 @@ class Track:
         return float(np.linalg.norm(slope))
 
 
-def _smooth(stamps: np.ndarray, values: np.ndarray, window: float, max_gap: float,
-            step: float = 0.02) -> tuple[np.ndarray, np.ndarray]:
+def _smooth(
+    stamps: np.ndarray,
+    values: np.ndarray,
+    window: float,
+    max_gap: float,
+    step: float = 0.02,
+) -> tuple[np.ndarray, np.ndarray]:
     """Local quadratic fit over ``window``, evaluated on a uniform ``step`` grid.
 
     Evaluating on a fine grid (not at the detection stamps) keeps the variance of an
@@ -249,10 +285,12 @@ def _smooth(stamps: np.ndarray, values: np.ndarray, window: float, max_gap: floa
     if window <= 0 or len(stamps) < 5:
         return stamps.astype(float).copy(), values.copy()
 
-    breaks = np.concatenate([[0], np.flatnonzero(np.diff(stamps) > max_gap) + 1, [len(stamps)]])
+    breaks = np.concatenate(
+        [[0], np.flatnonzero(np.diff(stamps) > max_gap) + 1, [len(stamps)]]
+    )
     half = window / 2
     grids, outs = [], []
-    for a, b in zip(breaks[:-1], breaks[1:]):
+    for a, b in itertools.pairwise(breaks):
         t = stamps[a:b]
         v = values[a:b]
         if b - a < 5 or t[-1] - t[0] < step:
@@ -273,14 +311,21 @@ def _smooth(stamps: np.ndarray, values: np.ndarray, window: float, max_gap: floa
                 coef, *_ = np.linalg.lstsq(design, v[sel], rcond=None)
                 out[i] = coef[0]
             else:
-                out[i] = np.array([np.interp(g[i], t, v[:, c]) for c in range(v.shape[1])])
+                out[i] = np.array(
+                    [np.interp(g[i], t, v[:, c]) for c in range(v.shape[1])]
+                )
         grids.append(g)
         outs.append(out)
     return np.concatenate(grids), np.vstack(outs)
 
 
-def _inliers(stamps: np.ndarray, values: np.ndarray, window: float, max_gap: float,
-             k: float = 4.0) -> np.ndarray:
+def _inliers(
+    stamps: np.ndarray,
+    values: np.ndarray,
+    window: float,
+    max_gap: float,
+    k: float = 4.0,
+) -> np.ndarray:
     """Detections consistent with a local median: drop jumps before smoothing spreads them.
 
     Each detection is compared with the component-wise median of its window; a
@@ -294,9 +339,15 @@ def _inliers(stamps: np.ndarray, values: np.ndarray, window: float, max_gap: flo
     dev = np.zeros(len(stamps))
     for i in range(len(stamps)):
         if hi[i] - lo[i] >= 3:
-            dev[i] = np.linalg.norm(values[i] - np.median(values[lo[i]:hi[i]], axis=0))
+            dev[i] = np.linalg.norm(
+                values[i] - np.median(values[lo[i] : hi[i]], axis=0)
+            )
     mad = np.median(dev)
-    return dev <= k * max(mad, 1e-9) + 1e-9 if mad > 0 else np.ones(len(stamps), dtype=bool)
+    return (
+        dev <= k * max(mad, 1e-9) + 1e-9
+        if mad > 0
+        else np.ones(len(stamps), dtype=bool)
+    )
 
 
 @dataclass
@@ -308,8 +359,13 @@ class Sample:
     sensors: tuple[str, ...]
 
 
-def build_tracks(sensors: dict[str, Sensor], observations: list[Observation], max_gap: float,
-                 segment_gap: float | None = None, smooth_window: float = 0.5) -> list[Track]:
+def build_tracks(
+    sensors: dict[str, Sensor],
+    observations: list[Observation],
+    max_gap: float,
+    segment_gap: float | None = None,
+    smooth_window: float = 0.5,
+) -> list[Track]:
     """Group observations by (sensor, board); split a track wherever the stream breaks.
 
     ``segment_gap`` (default ``4 * max_gap``) separates recordings: observations more
@@ -322,21 +378,30 @@ def build_tracks(sensors: dict[str, Sensor], observations: list[Observation], ma
         if obs.sensor not in sensors:
             raise ValueError(f"observation from unknown sensor {obs.sensor!r}")
         # A camera track keeps one marker set, so its corners can be interpolated.
-        signature = (obs.marker_ids, len(obs.pixels)) if isinstance(obs, CameraObservation) else ()
+        signature = (
+            (obs.marker_ids, len(obs.pixels))
+            if isinstance(obs, CameraObservation)
+            else ()
+        )
         groups[(obs.sensor, obs.board, signature)].append(obs)
     tracks = []
-    for (name, board, _), obs in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], str(kv[0][2]))):
+    for (name, board, _), obs in sorted(
+        groups.items(), key=lambda kv: (kv[0][0], kv[0][1], str(kv[0][2]))
+    ):
         obs = sorted(obs, key=lambda o: o.stamp)
         start = 0
         for i in range(1, len(obs) + 1):
             if i == len(obs) or obs[i].stamp - obs[i - 1].stamp > segment_gap:
-                tracks.append(Track(sensors[name], board, obs[start:i], max_gap, smooth_window))
+                tracks.append(
+                    Track(sensors[name], board, obs[start:i], max_gap, smooth_window)
+                )
                 start = i
     return tracks
 
 
-def build_samples(tracks: list[Track], offsets: dict[str, float], step: float,
-                  min_sensors: int = 2) -> list[Sample]:
+def build_samples(
+    tracks: list[Track], offsets: dict[str, float], step: float, min_sensors: int = 2
+) -> list[Sample]:
     """Samples on a ``step`` grid wherever at least ``min_sensors`` tracks of a board overlap.
 
     Times are in the reference clock; a sensor with offset ``d`` is read at ``t + d``.
@@ -347,8 +412,13 @@ def build_samples(tracks: list[Track], offsets: dict[str, float], step: float,
         by_board[track.board].append(track)
     samples = []
     for board, board_tracks in sorted(by_board.items()):
-        spans = [(tr.span()[0] - offsets.get(tr.sensor.name, 0.0),
-                  tr.span()[1] - offsets.get(tr.sensor.name, 0.0)) for tr in board_tracks]
+        spans = [
+            (
+                tr.span()[0] - offsets.get(tr.sensor.name, 0.0),
+                tr.span()[1] - offsets.get(tr.sensor.name, 0.0),
+            )
+            for tr in board_tracks
+        ]
         start = min(s for s, _ in spans)
         end = max(e for _, e in spans)
         # Sample times follow a golden-ratio phase within each step so they never line up
@@ -367,9 +437,15 @@ def build_samples(tracks: list[Track], offsets: dict[str, float], step: float,
     return samples
 
 
-def track_for(tracks: list[Track], sensor: str, board: str, t: float, offset: float) -> Track | None:
+def track_for(
+    tracks: list[Track], sensor: str, board: str, t: float, offset: float
+) -> Track | None:
     """The track of ``sensor`` on ``board`` that covers reference time ``t``."""
     for track in tracks:
-        if track.sensor.name == sensor and track.board == board and track.at(t + offset) is not None:
+        if (
+            track.sensor.name == sensor
+            and track.board == board
+            and track.at(t + offset) is not None
+        ):
             return track
     return None

@@ -1,0 +1,41 @@
+name: constellation-solid600-handheld
+description: >
+  Constellation (joint multi-sensor calibration) on the hand-held solid 600 mm
+  board recordings: a VLP-32C, a Seyond Falcon and a ZED, all three solved in one
+  graph. The board is walked around an underground car park, so moving-board
+  timing and clock offsets are exercised, not only still placements.
+
+data:
+  kind: bag
+  # Gitignored field capture -- symlink one in; see README.md.
+  path: $(session-dir)/bag
+  republish:
+    - from: /sensing/camera/zed/rgb/color/rect/image/compressed
+      to: /sensing/camera/zed/rgb/color/rect/image
+
+devices:
+  lidars:
+    vlp32:
+      pointcloud_topic: /velodyne_points
+    falcon:
+      pointcloud_topic: /iv_points
+      detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/seyond.json5
+  cameras:
+    zed:
+      image_topic: /sensing/camera/zed/rgb/color/rect/image
+
+markers:
+  calibration_board:
+    target_config: $(find-pkg-share lctk_launch)/config/targets/solid_600_aruco_1_v1.json5
+    detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/velodyne.json5
+    pairs:
+      - [vlp32, zed]
+      - [falcon, zed]
+      - [vlp32, falcon]
+
+sync: { tolerance_ms: 50, queue_size: 100, drop_policy: reject_new }
+
+constellation:
+  reference: vlp32
+  output_dir: $(session-dir)/out/constellation
+  solve_period_s: 15.0

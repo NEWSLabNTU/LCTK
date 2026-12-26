@@ -73,7 +73,9 @@ def orient_toward_origin(centre: np.ndarray, normal: np.ndarray) -> np.ndarray:
     return -normal if np.dot(normal, centre) > 0.0 else normal
 
 
-def kabsch(source: np.ndarray, target: np.ndarray, weights: np.ndarray | None = None) -> np.ndarray:
+def kabsch(
+    source: np.ndarray, target: np.ndarray, weights: np.ndarray | None = None
+) -> np.ndarray:
     """Pose ``T`` minimising ``sum w |target - T source|^2`` (rows are points)."""
     w = np.ones(len(source)) if weights is None else np.asarray(weights, dtype=float)
     w = w / w.sum()

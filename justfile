@@ -80,10 +80,22 @@ build: _check-python-env
 
     colcon build \
         --base-paths ros \
-        --packages-ignore conflux \
+        --packages-ignore conflux conflux_cpp \
         --symlink-install \
         --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         --cargo-args --profile=test-release
+    # conflux_cpp builds its Rust FFI crate through CMake and links
+    # rust/target/release/libconflux_ffi.so. colcon-cargo-ros2 writes a workspace-wide
+    # `target-dir` into the root .cargo/config.toml, which that nested crate inherits
+    # from the second build on, so its library lands elsewhere and the link fails.
+    # Build it on its own with its target directory pinned back where CMake looks,
+    # after the main build: the root config's patches name binding crates that only
+    # exist once the main build has generated them.
+    CARGO_TARGET_DIR="$PWD/ros/conflux/conflux_cpp/rust/target" colcon build \
+        --base-paths ros \
+        --packages-select conflux_cpp \
+        --symlink-install \
+        --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo
     # Refresh from what colcon just wrote. Never hand-maintain this file: a *stale*
     # root config fails the build with "Unable to update .../install/.../rust"
     # (AGENTS.md Known Issue 1).
@@ -238,7 +250,7 @@ test: _check-rust-tests-collectable
     if [[ -d ros/lctk_extrinsic_validation/test ]]; then
         validation_tests+=(ros/lctk_extrinsic_validation/test/)
     fi
-    python3 -m pytest setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ "${validation_tests[@]}" -v --no-header
+    python3 -m pytest setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ "${validation_tests[@]}" -v --no-header
 
 # Launch a session's data playback only: just sample-data [<path-or-name>]
 #

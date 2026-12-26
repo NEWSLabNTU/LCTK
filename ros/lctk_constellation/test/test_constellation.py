@@ -4,7 +4,6 @@ import json
 
 import numpy as np
 import pytest
-
 from lctk_constellation import export, geometry, observations, quality, sim
 from lctk_constellation.solve import SolveOptions, solve
 
@@ -20,14 +19,19 @@ def _errors(solution, truth, reference="top_lidar"):
         out[name] = (
             geometry.rotation_angle_deg(solution.poses[name], rel[name]),
             geometry.translation_error(solution.poses[name], rel[name]),
-            abs(solution.offsets[name] - (truth.offsets[name] - truth.offsets[reference])),
+            abs(
+                solution.offsets[name]
+                - (truth.offsets[name] - truth.offsets[reference])
+            ),
         )
     return out
 
 
 @pytest.fixture(scope="module", params=[4, 5])
 def solved(request):
-    sensors, obs, truth = sim.simulate(sim.default_scene(seed=request.param, offsets=OFFSETS))
+    sensors, obs, truth = sim.simulate(
+        sim.default_scene(seed=request.param, offsets=OFFSETS)
+    )
     return sensors, obs, truth, solve(sensors, obs, SolveOptions(reference="top_lidar"))
 
 
@@ -55,7 +59,9 @@ def test_cameras_without_shared_view_are_calibrated_through_the_graph(solved):
 
 
 def test_outliers_are_rejected():
-    sensors, obs, truth = sim.simulate(sim.default_scene(seed=4, offsets=OFFSETS, outlier_fraction=0.1))
+    sensors, obs, truth = sim.simulate(
+        sim.default_scene(seed=4, offsets=OFFSETS, outlier_fraction=0.1)
+    )
     solution = solve(sensors, obs, SolveOptions(reference="top_lidar"))
     assert solution.rejected_blocks + solution.stats["dropped_detections"] > 0
     for name, (rot, trans, _) in _errors(solution, truth).items():
@@ -65,7 +71,9 @@ def test_outliers_are_rejected():
 
 def test_collinear_walk_is_flagged():
     sensors, obs, _ = sim.simulate(sim.default_scene(seed=1, collinear=True))
-    solution = solve(sensors, obs, SolveOptions(reference="top_lidar", estimate_offsets=False))
+    solution = solve(
+        sensors, obs, SolveOptions(reference="top_lidar", estimate_offsets=False)
+    )
     flagged = [e for e in quality.report(solution).edges if e.degenerate]
     assert flagged
     assert any("collinear" in msg for e in flagged for msg in e.degenerate)

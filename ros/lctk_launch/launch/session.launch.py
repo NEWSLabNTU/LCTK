@@ -31,7 +31,11 @@ _FORWARDED = (
     ("debug_mode", "false", "Enable debug topics"),
     ("log_level", "info", "ROS log level"),
     ("enable_rviz", "true", "Launch RViz alongside the pipeline"),
-    ("solver_mode", "continuous", "'continuous', 'manual' or 'assisted'"),
+    (
+        "solver_mode",
+        "continuous",
+        "'continuous', 'manual', 'assisted' or 'constellation'",
+    ),
     ("enable_overlay", "false", "Launch pointcloud_image_overlay"),
     ("enable_judge", "false", "Launch the calibration quality judge"),
 )

@@ -22,8 +22,12 @@ def frame_of(sensor: Sensor) -> str:
     return sensor.frame_id or sensor.name
 
 
-def solution_dict(solution: Solution, sensors: list[Sensor], report: Report | None = None,
-                  parent_frame: str | None = None) -> dict:
+def solution_dict(
+    solution: Solution,
+    sensors: list[Sensor],
+    report: Report | None = None,
+    parent_frame: str | None = None,
+) -> dict:
     by_name = {s.name: s for s in sensors}
     parent = parent_frame or frame_of(by_name[solution.reference])
     return {
@@ -43,7 +47,9 @@ def solution_dict(solution: Solution, sensors: list[Sensor], report: Report | No
     }
 
 
-def tf_entries(solution: Solution, sensors: list[Sensor], parent_frame: str | None = None) -> list[dict]:
+def tf_entries(
+    solution: Solution, sensors: list[Sensor], parent_frame: str | None = None
+) -> list[dict]:
     by_name = {s.name: s for s in sensors}
     parent = parent_frame or frame_of(by_name[solution.reference])
     out = []
@@ -53,14 +59,24 @@ def tf_entries(solution: Solution, sensors: list[Sensor], parent_frame: str | No
             continue
         t = solution.poses[name]
         q = geometry.to_quaternion(t)
-        out.append({"parent": parent, "child": child,
-                    "translation": [float(v) for v in t[:3, 3]],
-                    "rotation_xyzw": [float(v) for v in q]})
+        out.append(
+            {
+                "parent": parent,
+                "child": child,
+                "translation": [float(v) for v in t[:3, 3]],
+                "rotation_xyzw": [float(v) for v in q],
+            }
+        )
     return out
 
 
-def write_all(out_dir: str | Path, solution: Solution, sensors: list[Sensor], report: Report | None = None,
-              parent_frame: str | None = None) -> dict[str, Path]:
+def write_all(
+    out_dir: str | Path,
+    solution: Solution,
+    sensors: list[Sensor],
+    report: Report | None = None,
+    parent_frame: str | None = None,
+) -> dict[str, Path]:
     """Write every export format into ``out_dir``; returns the written paths."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -70,38 +86,58 @@ def write_all(out_dir: str | Path, solution: Solution, sensors: list[Sensor], re
     paths["solution"].write_text(json.dumps(data, indent=2))
 
     entries = tf_entries(solution, sensors, parent_frame)
-    lines = ["# Constellation joint calibration: pose of each child frame in the parent frame", "transforms:"]
+    lines = [
+        "# Constellation joint calibration: pose of each child frame in the parent frame",
+        "transforms:",
+    ]
     for e in entries:
-        lines += [f"  - parent: {e['parent']}", f"    child: {e['child']}",
-                  f"    translation: [{', '.join(f'{v:.6f}' for v in e['translation'])}]",
-                  f"    rotation_xyzw: [{', '.join(f'{v:.8f}' for v in e['rotation_xyzw'])}]"]
+        lines += [
+            f"  - parent: {e['parent']}",
+            f"    child: {e['child']}",
+            f"    translation: [{', '.join(f'{v:.6f}' for v in e['translation'])}]",
+            f"    rotation_xyzw: [{', '.join(f'{v:.8f}' for v in e['rotation_xyzw'])}]",
+        ]
     paths["tf_yaml"] = out / "transforms.yaml"
     paths["tf_yaml"].write_text("\n".join(lines) + "\n")
 
-    launch = ['"""Static transforms from a Constellation joint calibration."""', "",
-              "from launch import LaunchDescription", "from launch_ros.actions import Node", "", "",
-              "def generate_launch_description():", "    return LaunchDescription(["]
+    launch = [
+        '"""Static transforms from a Constellation joint calibration."""',
+        "",
+        "from launch import LaunchDescription",
+        "from launch_ros.actions import Node",
+        "",
+        "",
+        "def generate_launch_description():",
+        "    return LaunchDescription([",
+    ]
     for e in entries:
         x, y, z = e["translation"]
         qx, qy, qz, qw = e["rotation_xyzw"]
         launch.append(
-            "        Node(package=\"tf2_ros\", executable=\"static_transform_publisher\", arguments=["
-            f"\"--x\", \"{x:.6f}\", \"--y\", \"{y:.6f}\", \"--z\", \"{z:.6f}\", "
-            f"\"--qx\", \"{qx:.8f}\", \"--qy\", \"{qy:.8f}\", \"--qz\", \"{qz:.8f}\", \"--qw\", \"{qw:.8f}\", "
-            f"\"--frame-id\", \"{e['parent']}\", \"--child-frame-id\", \"{e['child']}\"]),")
+            '        Node(package="tf2_ros", executable="static_transform_publisher", arguments=['
+            f'"--x", "{x:.6f}", "--y", "{y:.6f}", "--z", "{z:.6f}", '
+            f'"--qx", "{qx:.8f}", "--qy", "{qy:.8f}", "--qz", "{qz:.8f}", "--qw", "{qw:.8f}", '
+            f'"--frame-id", "{e["parent"]}", "--child-frame-id", "{e["child"]}"]),'
+        )
     launch += ["    ])", ""]
     paths["launch"] = out / "static_transforms.launch.py"
     paths["launch"].write_text("\n".join(launch))
 
-    urdf = ["<!-- Constellation joint calibration: fixed joints from the reference frame -->"]
+    urdf = [
+        "<!-- Constellation joint calibration: fixed joints from the reference frame -->"
+    ]
+    name_of_frame = {frame_of(s): s.name for s in sensors}
     for e in entries:
-        t = solution.poses[[n for n in solution.poses if frame_of({s.name: s for s in sensors}[n]) == e["child"]][0]]
+        t = solution.poses[name_of_frame[e["child"]]]
         roll, pitch, yaw = _rpy(t[:3, :3])
         x, y, z = e["translation"]
-        urdf += [f'<joint name="{e["parent"]}_to_{e["child"]}" type="fixed">',
-                 f'  <parent link="{e["parent"]}"/>', f'  <child link="{e["child"]}"/>',
-                 f'  <origin xyz="{x:.6f} {y:.6f} {z:.6f}" rpy="{roll:.8f} {pitch:.8f} {yaw:.8f}"/>',
-                 "</joint>"]
+        urdf += [
+            f'<joint name="{e["parent"]}_to_{e["child"]}" type="fixed">',
+            f'  <parent link="{e["parent"]}"/>',
+            f'  <child link="{e["child"]}"/>',
+            f'  <origin xyz="{x:.6f} {y:.6f} {z:.6f}" rpy="{roll:.8f} {pitch:.8f} {yaw:.8f}"/>',
+            "</joint>",
+        ]
     paths["urdf"] = out / "sensors.urdf.xacro.snippet"
     paths["urdf"].write_text("\n".join(urdf) + "\n")
     return paths
@@ -113,4 +149,8 @@ def _rpy(r: np.ndarray) -> tuple[float, float, float]:
     pitch = float(np.arcsin(sp))
     if abs(sp) > 1 - 1e-12:
         return 0.0, pitch, float(np.arctan2(-r[0, 1], r[1, 1]))
-    return float(np.arctan2(r[2, 1], r[2, 2])), pitch, float(np.arctan2(r[1, 0], r[0, 0]))
+    return (
+        float(np.arctan2(r[2, 1], r[2, 2])),
+        pitch,
+        float(np.arctan2(r[1, 0], r[0, 0])),
+    )

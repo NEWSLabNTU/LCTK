@@ -16,6 +16,7 @@ from lctk_launch.session import MANIFEST_NAME, parse_data
 SESSIONS = Path(__file__).resolve().parents[3] / "sessions"
 
 NAMES = [
+    "constellation-solid600-handheld",
     "sample1",
     "sample2",
     "sample3-hollow-velodyne",
@@ -45,6 +46,7 @@ UNVERIFIED_SAMPLES = ["sample1", "sample2", "sample4", "sample5"]
 # The same holds for solid600-handheld-vlp, whose recording is a field capture
 # that has never been small enough to ship.
 BAG_SESSIONS = [
+    "constellation-solid600-handheld",
     # Both solid600-* sessions are `kind: bag` against the same gitignored
     # field capture. solid600-handheld-vlp was missing from this list, so on
     # any machine without the symlink its parse test failed rather than

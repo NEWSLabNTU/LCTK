@@ -15,6 +15,7 @@
   <depend>python3-yaml</depend>
 
   <!-- GStreamer dependencies for video playback -->
+  <exec_depend>lctk_constellation</exec_depend>
   <exec_depend>gstreamer1.0-plugins-base</exec_depend>
   <exec_depend>gstreamer1.0-plugins-good</exec_depend>
   <exec_depend>gstreamer1.0-plugins-bad</exec_depend>

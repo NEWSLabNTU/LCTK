@@ -193,6 +193,10 @@ just
   - `lidar_to_camera_solver/` - LiDAR-camera solver with continuous, manual and assisted modes
   - `interactive_solver_controller/` - Rich TUI driving `lidar_to_camera_solver`
   - `lidar_to_lidar_solver/` - LiDAR-to-LiDAR calibration solver
+  - `lctk_constellation/` - Constellation joint solver: every sensor of a session in one
+    least-squares graph (sensor poses, clock offsets, per-sample board poses), a simulator
+    with ground truth, graph quality, and TF/URDF/launch exports. ROS node
+    `constellation_solver`; offline CLI `constellation simulate|solve`
   - `lctk_quality/` + `calibration_judge/` - Extrinsic quality metric (H-09)
   - `pointcloud_image_overlay/` - Projects the cloud onto the image for visual verification
   - `filter_box_tuner/` - Interactive crop-box tuning for the board detector
@@ -275,6 +279,7 @@ just calibrate /path/to/session.yaml
 # is parsed as a recipe argument and fails.
 just solver_mode=manual demo         # Use service-driven multi-pose buffering
 just solver_mode=assisted run <session>   # Auto-capture; review at :8080
+just solver_mode=constellation run <session>   # One joint solve over every sensor
 just debug_mode=false demo           # Disable debug output
 
 # Documentation (run from book/ directory)
@@ -774,6 +779,11 @@ there, not in the launch file.
   - `assisted` - Auto-captures still, geometrically-new poses and serves a browser review
     page; also creates the manual services
 - `lidar_to_lidar_solver` - One per lidar-lidar pair
+- `constellation_solver` - Only under `solver_mode=constellation`, and then **instead of** every
+  pairwise solver and `tf_tree_broadcaster`: one node reads every detector output plus each
+  camera's `camera_info` and publishes the whole TF tree itself. Markers that name the same
+  Target Definition file are one physical board. Tuning comes from the optional
+  `constellation:` section (`reference`, `output_dir`, `solve_period_s`, `min_observations`)
 
 **Synchronizer Parameters (Conflux):**
 

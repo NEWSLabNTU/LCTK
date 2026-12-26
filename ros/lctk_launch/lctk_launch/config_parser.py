@@ -68,6 +68,7 @@ _TOP_LEVEL_KEYS = {
     "markers",
     "sync",
     "assisted",
+    "constellation",
     "reference_frame",
 }
 _DEVICES_KEYS = {"lidars", "cameras"}
@@ -202,6 +203,22 @@ class AssistedSettings:
     export_lidar_frame: str = ""
 
 
+@dataclass(frozen=True)
+class ConstellationSettings:
+    """Tuning for `solver_mode=constellation`, from the optional `constellation:` section.
+
+    Optional for the same reason `assisted:` is: the other solver modes read none of
+    it. `reference` names the sensor the others are expressed in (default: the first
+    sensor by name); `output_dir` receives the solution, exports and every recorded
+    observation.
+    """
+
+    reference: str = ""
+    output_dir: str = ""
+    solve_period_s: float = 10.0
+    min_observations: int = 50
+
+
 @dataclass
 class LidarBoardDetectorNode:
     """Configuration for a lidar_board_detector node instance."""
@@ -290,6 +307,9 @@ class PipelineConfig:
     assisted: AssistedSettings = field(
         default_factory=AssistedSettings
     )  # Optional `assisted:` section
+    constellation: ConstellationSettings = field(
+        default_factory=ConstellationSettings
+    )  # Optional `constellation:` section
     # Optional `data:` section. `None` means the config is a plain calibration
     # config rather than a session manifest -- it says nothing about where the
     # data comes from, so LCTK starts nothing and every device states its topic,
@@ -319,6 +339,7 @@ class CalibrationConfigParser:
         self._reference_frame: str | None = None
         self._sync: SyncSettings | None = None
         self._assisted = AssistedSettings()
+        self._constellation = ConstellationSettings()
         # Session-wide reliability default. `None` means nothing was stated, so
         # each device falls through to what its recording offers.
         self._default_qos: str | None = None
@@ -366,6 +387,7 @@ class CalibrationConfigParser:
 
         self._parse_sync(raw_config.get("sync"))
         self._parse_assisted(raw_config.get("assisted"))
+        self._parse_constellation(raw_config.get("constellation"))
 
         self._reference_frame = raw_config.get("reference_frame")
         if self._reference_frame is None:
@@ -461,6 +483,36 @@ class CalibrationConfigParser:
             if value:
                 resolved[key] = resolve_config_path(str(value), self._session_dir)
         self._assisted = AssistedSettings(**resolved)
+
+    def _parse_constellation(self, section: dict | None) -> None:
+        """Parse the optional `constellation:` section (unknown keys are refused)."""
+        if section is None:
+            return
+        if not isinstance(section, dict):
+            raise ValueError(  # noqa: TRY004 -- every shape complaint here is a ValueError
+                f"'constellation' section must be a mapping, got {type(section).__name__}"
+            )
+        known = {f.name for f in fields(ConstellationSettings)}
+        unknown = set(section) - known
+        if unknown:
+            raise ValueError(
+                f"Unknown key(s) in the 'constellation' section: {', '.join(sorted(unknown))}. "
+                f"Known keys: {', '.join(sorted(known))}"
+            )
+        resolved = dict(section)
+        if resolved.get("output_dir"):
+            resolved["output_dir"] = resolve_config_path(
+                str(resolved["output_dir"]), self._session_dir
+            )
+        reference = resolved.get("reference")
+        if reference and reference not in self.lidars and reference not in self.cameras:
+            raise ValueError(
+                f"constellation.reference {reference!r} is not a device in this session "
+                f"(lidars: {sorted(self.lidars)}, cameras: {sorted(self.cameras)})"
+            )
+        if float(resolved.get("solve_period_s", 10.0)) <= 0:
+            raise ValueError("constellation.solve_period_s must be > 0")
+        self._constellation = ConstellationSettings(**resolved)
 
     def _parse_sync(self, sync_config: dict | None) -> None:
         """Parse and validate the required `sync:` section.
@@ -826,6 +878,7 @@ class CalibrationConfigParser:
             cameras=dict(self.cameras),
             sync=self._sync,
             assisted=self._assisted,
+            constellation=self._constellation,
             data=self._data,
         )
 

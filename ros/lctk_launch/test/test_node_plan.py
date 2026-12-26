@@ -165,7 +165,7 @@ def test_an_unknown_solver_mode_is_refused_before_any_node_is_built():
         RunSettings(solver_mode="automatic")
     message = str(excinfo.value)
     assert "automatic" in message
-    for mode in ("continuous", "manual", "assisted"):
+    for mode in ("continuous", "manual", "assisted", "constellation"):
         assert mode in message
 
 

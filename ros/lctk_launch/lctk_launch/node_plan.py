@@ -19,11 +19,12 @@ top to bottom.
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass, field
 
 from lctk_launch.config_parser import PipelineConfig
 
-SOLVER_MODES = ("continuous", "manual", "assisted")
+SOLVER_MODES = ("continuous", "manual", "assisted", "constellation")
 
 
 @dataclass(frozen=True)
@@ -152,12 +153,85 @@ def build_node_plan(pipeline: PipelineConfig, settings: RunSettings) -> list[Pla
 
     entries += _board_detectors(pipeline, settings, log_arguments)
     entries += _aruco_locators(pipeline, settings, log_arguments)
+    if settings.solver_mode == "constellation":
+        # One joint solver replaces every pairwise solver and the spanning-tree
+        # broadcaster: it publishes the whole TF tree itself.
+        entries += _constellation_solver(pipeline, log_arguments)
+        entries += _overlays(pipeline, settings, log_arguments)
+        return entries
     entries += _lidar_camera_solvers(pipeline, settings, sync, log_arguments)
     entries += _lidar_lidar_solvers(pipeline, sync, log_arguments)
     entries += _tf_tree_broadcaster(pipeline)
     entries += _overlays(pipeline, settings, log_arguments)
     entries += _judges(pipeline, settings)
     return entries
+
+
+def constellation_graph(pipeline: PipelineConfig) -> dict:
+    """The JSON graph the Constellation solver reads: every detector output in the session.
+
+    A board is identified by its Target Definition file: markers that name the same
+    file describe the same physical board (a camera cannot tell them apart either,
+    since they carry the same ArUco ids), so they share one board name.
+    """
+    board_of_file: dict[str, str] = {}
+    for detector in sorted(pipeline.lidar_board_detectors, key=lambda d: d.marker_name):
+        board_of_file.setdefault(detector.target_config, detector.marker_name)
+    for locator in pipeline.aruco_locators:
+        board_of_file.setdefault(locator.target_config, f"{locator.camera_name}_target")
+    lidars: dict[str, list[dict]] = {}
+    for detector in pipeline.lidar_board_detectors:
+        entry = {
+            "topic": detector.output_topic,
+            "board": board_of_file[detector.target_config],
+        }
+        if entry not in lidars.setdefault(detector.lidar_name, []):
+            lidars[detector.lidar_name].append(entry)
+    cameras = []
+    for locator in pipeline.aruco_locators:
+        image = locator.image_topic
+        info = (
+            f"{image.rsplit('/', 1)[0]}/camera_info" if "/" in image else "camera_info"
+        )
+        cameras.append(
+            {
+                "name": locator.camera_name,
+                "detections": locator.output_topic,
+                "camera_info": info,
+                "best_effort": locator.use_best_effort_qos,
+            }
+        )
+    settings = pipeline.constellation
+    return {
+        "reference": settings.reference or None,
+        "output_dir": settings.output_dir or "constellation_out",
+        "solve_period_s": settings.solve_period_s,
+        "min_observations": settings.min_observations,
+        "boards": {
+            name: path
+            for path, name in sorted(board_of_file.items(), key=lambda kv: kv[1])
+        },
+        "lidars": [{"name": n, "detections": d} for n, d in sorted(lidars.items())],
+        "cameras": sorted(cameras, key=lambda c: c["name"]),
+    }
+
+
+def _constellation_solver(pipeline, log_arguments) -> list[PlanEntry]:
+    graph = constellation_graph(pipeline)
+    return [
+        Message(
+            f"  Constellation solver: {len(graph['lidars'])} lidars, "
+            f"{len(graph['cameras'])} cameras, {len(graph['boards'])} boards"
+        ),
+        NodeSpec(
+            package="lctk_constellation",
+            executable="constellation_solver",
+            name="constellation_solver",
+            namespace="calibration",
+            parameters={"graph_json": json.dumps(graph)},
+            arguments=log_arguments,
+        ),
+    ]
 
 
 def _board_detectors(pipeline, settings, log_arguments) -> list[PlanEntry]:

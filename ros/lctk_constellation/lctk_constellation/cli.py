@@ -21,13 +21,24 @@ from .solve import SolveOptions, solve
 
 def _simulate(args) -> int:
     offsets = json.loads(args.offsets) if args.offsets else {}
-    scene = sim.default_scene(seed=args.seed, offsets=offsets, outlier_fraction=args.outliers,
-                              collinear=args.collinear)
+    scene = sim.default_scene(
+        seed=args.seed,
+        offsets=offsets,
+        outlier_fraction=args.outliers,
+        collinear=args.collinear,
+    )
     sensors, obs, truth = sim.simulate(scene)
     observations.save(args.out, sensors, obs)
     if args.truth:
-        Path(args.truth).write_text(json.dumps({
-            "poses": {n: p.tolist() for n, p in truth.poses.items()}, "offsets": truth.offsets}, indent=2))
+        Path(args.truth).write_text(
+            json.dumps(
+                {
+                    "poses": {n: p.tolist() for n, p in truth.poses.items()},
+                    "offsets": truth.offsets,
+                },
+                indent=2,
+            )
+        )
     print(f"wrote {len(obs)} observations from {len(sensors)} sensors to {args.out}")
     return 0
 
@@ -40,37 +51,58 @@ def _solve(args) -> int:
         for s in sensors:
             known = sensors_by_name.get(s.name)
             if known is not None and known.kind != s.kind:
-                raise SystemExit(f"{path}: sensor {s.name!r} is a {s.kind} here and a {known.kind} elsewhere")
+                raise SystemExit(
+                    f"{path}: sensor {s.name!r} is a {s.kind} here and a {known.kind} elsewhere"
+                )
             sensors_by_name.setdefault(s.name, s)
         obs.extend(items)
     sensors = list(sensors_by_name.values())
     if args.ptp:
-        sensors = [observations.Sensor(s.name, s.kind, s.frame_id, s.name in args.ptp or s.ptp,
-                                       s.camera_matrix, s.image_size) for s in sensors]
-    opts = SolveOptions(reference=args.reference, max_gap=args.max_gap, max_speed=args.max_speed)
+        sensors = [
+            observations.Sensor(
+                s.name,
+                s.kind,
+                s.frame_id,
+                s.name in args.ptp or s.ptp,
+                s.camera_matrix,
+                s.image_size,
+            )
+            for s in sensors
+        ]
+    opts = SolveOptions(
+        reference=args.reference, max_gap=args.max_gap, max_speed=args.max_speed
+    )
     solution = solve(sensors, obs, opts)
     rep = quality.report(solution)
     if args.held_out:
         rep.held_out_rms = quality.held_out(sensors, obs, opts, args.held_out)
     paths = export.write_all(args.out, solution, sensors, rep, args.parent_frame)
-    print(f"reference: {solution.reference}  samples: {len(solution.samples)}  "
-          f"rejected blocks: {solution.rejected_blocks}")
+    print(
+        f"reference: {solution.reference}  samples: {len(solution.samples)}  "
+        f"rejected blocks: {solution.rejected_blocks}"
+    )
     for name in sorted(solution.poses):
         t = solution.poses[name][:3, 3]
-        print(f"  {name:20s} t=[{t[0]:+.4f} {t[1]:+.4f} {t[2]:+.4f}]  offset={solution.offsets[name]*1000:+.1f} ms  "
-              f"sigma={solution.sigma_rotation_deg.get(name, 0.0):.3f} deg/"
-              f"{solution.sigma_translation_m.get(name, 0.0)*1000:.1f} mm  rms={rep.sensor_rms.get(name, 0.0):.2f}")
+        print(
+            f"  {name:20s} t=[{t[0]:+.4f} {t[1]:+.4f} {t[2]:+.4f}]  offset={solution.offsets[name] * 1000:+.1f} ms  "
+            f"sigma={solution.sigma_rotation_deg.get(name, 0.0):.3f} deg/"
+            f"{solution.sigma_translation_m.get(name, 0.0) * 1000:.1f} mm  rms={rep.sensor_rms.get(name, 0.0):.2f}"
+        )
     for e in rep.edges:
         if e.degenerate:
             print(f"  edge {e.a}-{e.b}: " + "; ".join(e.degenerate))
     for loop in rep.loops:
-        print(f"  loop {'-'.join(loop.cycle)}: {loop.rotation_deg:.3f} deg, {loop.translation_m*1000:.1f} mm")
+        print(
+            f"  loop {'-'.join(loop.cycle)}: {loop.rotation_deg:.3f} deg, {loop.translation_m * 1000:.1f} mm"
+        )
     print("wrote " + ", ".join(str(p) for p in paths.values()))
     return 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="constellation", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="constellation", description=__doc__.split("\n\n")[0]
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("simulate", help="write a simulated observation file")
     p.add_argument("--out", required=True)

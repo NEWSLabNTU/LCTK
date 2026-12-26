@@ -30,7 +30,9 @@ class EdgeQuality:
     rms_a: float
     rms_b: float
     position_spread_m: tuple[float, float, float]  # sqrt eigenvalues, ascending
-    normal_spread_deg: tuple[float, float]  # two largest sqrt eigenvalues of the normals, degrees
+    normal_spread_deg: tuple[
+        float, float
+    ]  # two largest sqrt eigenvalues of the normals, degrees
     degenerate: list[str] = field(default_factory=list)
 
 
@@ -52,8 +54,14 @@ class Report:
     def as_dict(self) -> dict:
         return {
             "edges": [e.__dict__ for e in self.edges],
-            "loops": [{"cycle": list(c.cycle), "rotation_deg": c.rotation_deg, "translation_m": c.translation_m}
-                      for c in self.loops],
+            "loops": [
+                {
+                    "cycle": list(c.cycle),
+                    "rotation_deg": c.rotation_deg,
+                    "translation_m": c.translation_m,
+                }
+                for c in self.loops
+            ],
             "sensor_rms": self.sensor_rms,
             "worst_sensor": self.worst_sensor,
             "held_out_rms": self.held_out_rms,
@@ -67,18 +75,27 @@ def _spread(solution: Solution, indices: list[int]) -> tuple[tuple, tuple]:
     normals = np.array([solution.board_poses[i][:3, 2] for i in indices])
     ev = np.sqrt(np.clip(np.linalg.eigvalsh(np.cov(pos.T)), 0, None))
     en = np.sqrt(np.clip(np.linalg.eigvalsh(np.cov(normals.T)), 0, None))
-    return tuple(float(x) for x in ev), (float(np.degrees(en[1])), float(np.degrees(en[2])))
+    return tuple(float(x) for x in ev), (
+        float(np.degrees(en[1])),
+        float(np.degrees(en[2])),
+    )
 
 
-def edge_quality(solution: Solution, min_line_spread: float = 0.15, min_plane_spread: float = 0.05,
-                 min_normal_spread_deg: float = 5.0) -> list[EdgeQuality]:
+def edge_quality(
+    solution: Solution,
+    min_line_spread: float = 0.15,
+    min_plane_spread: float = 0.05,
+    min_normal_spread_deg: float = 5.0,
+) -> list[EdgeQuality]:
     shared: dict[tuple[str, str], list[int]] = defaultdict(list)
     for i, s in enumerate(solution.samples):
         names = sorted(s.sensors)
         for x in range(len(names)):
             for y in range(x + 1, len(names)):
                 shared[(names[x], names[y])].append(i)
-    rms: dict[tuple[int, str], float] = {(b.sample, b.sensor): b.rms for b in solution.blocks}
+    rms: dict[tuple[int, str], float] = {
+        (b.sample, b.sensor): b.rms for b in solution.blocks
+    }
     out = []
     for (a, b), idx in sorted(shared.items()):
         pos, nor = _spread(solution, idx)
@@ -86,23 +103,41 @@ def edge_quality(solution: Solution, min_line_spread: float = 0.15, min_plane_sp
         if pos[1] < min_line_spread:
             flags.append("collinear board positions: walk a curve, not a line")
         elif pos[0] < min_plane_spread and nor[1] < min_normal_spread_deg:
-            flags.append("flat walk without tilt: vary the height or pan and tilt the board")
+            flags.append(
+                "flat walk without tilt: vary the height or pan and tilt the board"
+            )
         if nor[1] < min_normal_spread_deg / 2:
             flags.append("board normal barely changes: pan and tilt the board")
         ra = [rms[(i, a)] for i in idx if (i, a) in rms]
         rb = [rms[(i, b)] for i in idx if (i, b) in rms]
-        out.append(EdgeQuality(a, b, len(idx), float(np.sqrt(np.mean(np.square(ra)))) if ra else float("nan"),
-                               float(np.sqrt(np.mean(np.square(rb)))) if rb else float("nan"), pos, nor, flags))
+        out.append(
+            EdgeQuality(
+                a,
+                b,
+                len(idx),
+                float(np.sqrt(np.mean(np.square(ra)))) if ra else float("nan"),
+                float(np.sqrt(np.mean(np.square(rb)))) if rb else float("nan"),
+                pos,
+                nor,
+                flags,
+            )
+        )
     return out
 
 
-def loop_consistency(solution: Solution, skip: set[tuple[str, str]] = frozenset()) -> list[LoopQuality]:
+def loop_consistency(
+    solution: Solution, skip: set[tuple[str, str]] = frozenset()
+) -> list[LoopQuality]:
     """Closure error of the pairwise initial estimates around each triangle of the graph.
 
     Edges in ``skip`` (degenerate ones) are left out: their pairwise estimate is
     unconstrained by construction and would dominate every loop through them.
     """
-    edges = {k: v for k, v in solution.edges_initial.items() if k not in skip and k[::-1] not in skip}
+    edges = {
+        k: v
+        for k, v in solution.edges_initial.items()
+        if k not in skip and k[::-1] not in skip
+    }
     for (a, b), t in list(edges.items()):
         edges[(b, a)] = geometry.invert(t)
     names = sorted({n for pair in edges for n in pair})
@@ -110,11 +145,16 @@ def loop_consistency(solution: Solution, skip: set[tuple[str, str]] = frozenset(
     for i, a in enumerate(names):
         for j in range(i + 1, len(names)):
             b = names[j]
-            for c in names[j + 1:]:
+            for c in names[j + 1 :]:
                 if (a, b) in edges and (b, c) in edges and (c, a) in edges:
                     closure = edges[(a, b)] @ edges[(b, c)] @ edges[(c, a)]
-                    loops.append(LoopQuality((a, b, c), geometry.rotation_angle_deg(np.eye(4), closure),
-                                             float(np.linalg.norm(closure[:3, 3]))))
+                    loops.append(
+                        LoopQuality(
+                            (a, b, c),
+                            geometry.rotation_angle_deg(np.eye(4), closure),
+                            float(np.linalg.norm(closure[:3, 3])),
+                        )
+                    )
     return loops
 
 
@@ -144,7 +184,13 @@ def held_out(sensors, observations, opts, folds: int = 4) -> dict[str, float]:
         test = (stamps >= edges[k]) & (stamps <= edges[k + 1])
         train = [o for o, t in zip(observations, test) if not t]
         trial = solve(sensors, train, opts)
-        frozen = SolveOptions(**{**opts.__dict__, "initial_offsets": trial.offsets, "estimate_offsets": False})
+        frozen = SolveOptions(
+            **{
+                **opts.__dict__,
+                "initial_offsets": trial.offsets,
+                "estimate_offsets": False,
+            }
+        )
         held = [o for o, t in zip(observations, test) if t]
         try:
             scored = solve(sensors, held, frozen, fixed_poses=trial.poses)
