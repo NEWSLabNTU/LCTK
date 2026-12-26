@@ -68,3 +68,40 @@ def test_spinning_lidar_hits_the_board_with_per_point_times(scene):
     near = np.linalg.norm(pts - board[:3, 3], axis=1) < 0.4
     assert near.sum() > 20
     assert 0.0 <= rel.min() and rel.max() < 0.1
+
+
+def test_two_boards_render_into_one_frame_and_one_sweep():
+    """Constellation #31: with two holders, a camera frame shows both markers and a
+    sweep hits both plates, the nearer one hiding what is behind it."""
+    scene = sim.two_board_scene(seed=2)
+    left = next(s for s in scene.sensors if s.name == "left_camera")
+    top = next(s for s in scene.sensors if s.name == "top_lidar")
+    target = lctk_target.load_target(str(TARGET))
+    textures = [sensor_sim._marker_texture(target)] * 2
+    trajs = [scene.trajectories[b.name] for b in scene.boards]
+    sides = [b.side for b in scene.boards]
+    opts = sensor_sim.RenderOptions(
+        pixel_noise=0.0, lidar_range_noise=0.0, warmup_s=0.0
+    )
+    rng = np.random.default_rng(0)
+    both = 0
+    for t in np.arange(5.0, 60.0, 2.0):
+        poses = [geometry.invert(left.pose) @ tr.pose(t) for tr in trajs]
+        image = sensor_sim.render_camera(
+            left, poses, *(list(x) for x in zip(*textures)), rng, opts
+        )
+        _, ids, _ = cv2.aruco.detectMarkers(
+            image, cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_1000)
+        )
+        if ids is not None and len(ids) == 2:
+            both += 1
+            pts, _ = sensor_sim.render_lidar(top, trajs, sides, t, rng, opts)
+            inv = geometry.invert(top.pose)
+            for tr, side in zip(trajs, sides):
+                board = inv @ tr.pose(t)
+                local = (pts - board[:3, 3]) @ board[:3, :3]
+                on = (np.abs(local[:, 2]) < 0.02) & (
+                    np.abs(local[:, 0]) + np.abs(local[:, 1]) <= side / np.sqrt(2)
+                )
+                assert on.sum() > 0
+    assert both >= 3

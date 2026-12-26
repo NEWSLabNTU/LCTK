@@ -77,7 +77,34 @@ def _rays_raster(sensor: SimSensor, step_deg: float):
     return dirs, az_g
 
 
-def _cast(dirs, origin_w, rot_w, board_pose_s, side, opts, show_board):
+def _cast(dirs, origin_w, rot_w, boards_s, opts):
+    """Ranges along sensor-frame ``dirs`` to the nearest of the boards, ground and wall.
+
+    ``boards_s`` lists (board pose in the sensor frame, plate side) of visible boards.
+    """
+    d_w = dirs @ rot_w.T
+    rng = np.full(dirs.shape[:-1], np.inf)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s_ground = (opts.ground_z - origin_w[2]) / d_w[..., 2]
+        rng = np.where(
+            (s_ground > 0.5) & (s_ground < 60), np.minimum(rng, s_ground), rng
+        )
+        s_wall = (opts.wall_x - origin_w[0]) / d_w[..., 0]
+        rng = np.where((s_wall > 0.5) & (s_wall < 60), np.minimum(rng, s_wall), rng)
+        for board_pose_s, side in boards_s:
+            c, n = board_pose_s[:3, 3], board_pose_s[:3, 2]
+            s_board = (n @ c) / (dirs @ n)
+            hit = dirs * s_board[..., None]
+            local = (hit - c) @ board_pose_s[:3, :3]
+            inside = (np.abs(local[..., 0]) + np.abs(local[..., 1])) <= side / np.sqrt(
+                2
+            )
+            ok = inside & (s_board > 0.5) & (s_board < rng)
+            rng = np.where(ok, s_board, rng)
+    return rng
+
+
+def _cast_single(dirs, origin_w, rot_w, board_pose_s, side, opts, show_board):
     """Ranges along sensor-frame ``dirs`` to the nearest of board, ground and wall."""
     d_w = dirs @ rot_w.T
     rng = np.full(dirs.shape[:-1], np.inf)
@@ -102,7 +129,11 @@ def _cast(dirs, origin_w, rot_w, board_pose_s, side, opts, show_board):
 
 
 def render_lidar(sensor, traj, side, t0, rng_gen, opts, period=0.1):
-    """One sweep starting at ``t0`` (true time): (points (N,3), relative times (N,))."""
+    """One sweep starting at ``t0`` (true time): (points (N,3), relative times (N,)).
+
+    ``traj``/``side`` may instead be lists, one entry per board."""
+    trajs = traj if isinstance(traj, list) else [traj]
+    sides = side if isinstance(side, list) else [side]
     rot_w, origin_w = sensor.pose[:3, :3], sensor.pose[:3, 3]
     inv = geometry.invert(sensor.pose)
     if sensor.ring_spacing_deg > 0:
@@ -116,9 +147,12 @@ def render_lidar(sensor, traj, side, t0, rng_gen, opts, period=0.1):
     blocks = np.array_split(np.arange(az.shape[0]), 36)
     for cols in blocks:
         t = t0 + float(rel[cols].mean())
-        show = t >= traj.start + opts.warmup_s
-        board_s = inv @ traj.pose(t)
-        ranges[cols] = _cast(dirs[cols], origin_w, rot_w, board_s, side, opts, show)
+        boards_s = [
+            (inv @ tr.pose(t), sd)
+            for tr, sd in zip(trajs, sides)
+            if tr.start + opts.warmup_s <= t <= tr.start + opts.warmup_s + tr.duration()
+        ]
+        ranges[cols] = _cast(dirs[cols], origin_w, rot_w, boards_s, opts)
     hit = np.isfinite(ranges) & (ranges < sensor.max_range)
     r = ranges[hit] + rng_gen.normal(0, opts.lidar_range_noise, hit.sum())
     pts = dirs[hit] * r[:, None]
@@ -169,8 +203,23 @@ def _marker_texture(target, px_per_m: float = 1000.0):
 
 
 def render_camera(sensor, board_pose_cam, texture, mask, plane_to_px, rng_gen, opts):
+    """One camera frame; ``board_pose_cam`` etc. may be lists, one per board."""
+    if isinstance(board_pose_cam, list):
+        layers = list(zip(board_pose_cam, texture, mask, plane_to_px))
+    else:
+        layers = [(board_pose_cam, texture, mask, plane_to_px)]
     w, h = sensor.image_size
     image = np.full((h, w), 90, np.uint8)
+    # Paint the farthest board first so nearer ones cover it.
+    layers.sort(key=lambda layer: -np.inf if layer[0] is None else -layer[0][2, 3])
+    for layer in layers:
+        image = _paint(sensor, *layer, image)
+    noisy = image.astype(np.float32) + rng_gen.normal(0, opts.pixel_noise, image.shape)
+    return np.clip(noisy, 0, 255).astype(np.uint8)
+
+
+def _paint(sensor, board_pose_cam, texture, mask, plane_to_px, image):
+    w, h = sensor.image_size
     if board_pose_cam is not None and board_pose_cam[2, 3] > 0.3:
         k = sensor.camera_matrix
         r, t = board_pose_cam[:3, :3], board_pose_cam[:3, 3]
@@ -180,8 +229,7 @@ def render_camera(sensor, board_pose_cam, texture, mask, plane_to_px, rng_gen, o
         region = cv2.warpPerspective(mask, hmat, (w, h), flags=cv2.INTER_LINEAR)
         alpha = region.astype(np.float32) / 255.0
         image = (alpha * warped + (1 - alpha) * image).astype(np.uint8)
-    noisy = image.astype(np.float32) + rng_gen.normal(0, opts.pixel_noise, image.shape)
-    return np.clip(noisy, 0, 255).astype(np.uint8)
+    return image
 
 
 def render(
@@ -205,12 +253,22 @@ def render(
     opts = RenderOptions() if opts is None else opts
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    target = load_target(target_path)
-    side = _plate_side(target)
-    texture, mask, plane_to_px = _marker_texture(target)
-    (board,) = scene.boards
-    traj = scene.trajectories[board.name]
-    t_start, t_end = traj.start, traj.start + opts.warmup_s + traj.duration()
+    # One Target Definition per board: a path for a single board, else a mapping.
+    paths = (
+        {scene.boards[0].name: target_path}
+        if isinstance(target_path, (str, Path))
+        else dict(target_path)
+    )
+    missing = [b.name for b in scene.boards if b.name not in paths]
+    if missing:
+        raise ValueError(f"no Target Definition for board(s) {missing}")
+    targets = {name: load_target(path) for name, path in paths.items()}
+    names = [b.name for b in scene.boards]
+    sides = [_plate_side(targets[n]) for n in names]
+    textures = [_marker_texture(targets[n]) for n in names]
+    trajs = [scene.trajectories[n] for n in names]
+    t_start = min(tr.start for tr in trajs)
+    t_end = max(tr.start + opts.warmup_s + tr.duration() for tr in trajs)
     rng_gen = np.random.default_rng(scene.seed)
     epoch = 1_700_000_000.0  # bag stamps: a fixed, plausible wall-clock epoch
 
@@ -265,7 +323,7 @@ def render(
         header_t = epoch + t + s.offset
         recv_ns = int((epoch + t + 0.02) * 1e9)  # recorded 20 ms after capture
         if s.kind == "lidar":
-            pts, rel = render_lidar(s, traj, side, t, rng_gen, opts)
+            pts, rel = render_lidar(s, trajs, sides, t, rng_gen, opts)
             rec = np.zeros(
                 len(pts),
                 dtype=[
@@ -292,10 +350,22 @@ def render(
             msg.header.stamp, msg.header.frame_id = stamp(header_t), s.name
             writer.write(topics[s.name]["points"], ser.serialize_message(msg), recv_ns)
         else:
-            show = t >= traj.start + opts.warmup_s
-            board_cam = geometry.invert(s.pose) @ traj.pose(t) if show else None
+            poses = [
+                geometry.invert(s.pose) @ tr.pose(t)
+                if tr.start + opts.warmup_s
+                <= t
+                <= tr.start + opts.warmup_s + tr.duration()
+                else None
+                for tr in trajs
+            ]
             image = render_camera(
-                s, board_cam, texture, mask, plane_to_px, rng_gen, opts
+                s,
+                poses,
+                [tx[0] for tx in textures],
+                [tx[1] for tx in textures],
+                [tx[2] for tx in textures],
+                rng_gen,
+                opts,
             )
             ok, jpeg = cv2.imencode(
                 ".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, opts.jpeg_quality]
@@ -340,12 +410,12 @@ def render(
         "offsets": {s.name: s.offset for s in scene.sensors},
     }
     (out / "truth.json").write_text(json.dumps(truth, indent=2))
-    _write_session(out, scene, topics, target_path, reference)
+    _write_session(out, scene, topics, paths, reference)
     return truth
 
 
 def _write_session(
-    out: Path, scene: Scene, topics: dict, target_path: str, reference: str
+    out: Path, scene: Scene, topics: dict, paths: dict, reference: str
 ) -> None:
     lines = [
         "name: rendered",
@@ -381,11 +451,17 @@ def _write_session(
     ]
     lines += [
         "markers:",
-        "  board:",
-        f"    target_config: {target_path}",
-        "    detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/velodyne.json5",
-        "    pairs:",
-        *[f"      - [{a}, {b}]" for a, b in pairs],
+        *[
+            line
+            for name, path in paths.items()
+            for line in (
+                f"  {name}:",
+                f"    target_config: {path}",
+                "    detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/velodyne.json5",
+                "    pairs:",
+                *[f"      - [{a}, {b}]" for a, b in pairs],
+            )
+        ],
         "sync: { tolerance_ms: 50, queue_size: 100, drop_policy: reject_new }",
         "constellation:",
         f"  reference: {reference}",

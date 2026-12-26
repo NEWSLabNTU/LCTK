@@ -145,6 +145,23 @@ def write_all(
     return paths
 
 
+def _identity_lines(solution: Solution) -> list[str]:
+    """One line on board identity, when several targets were claimed."""
+    ident = solution.stats.get("identity") if solution.stats else None
+    if not ident or not ident.get("tracks"):
+        return []
+    line = (
+        f"Board identity: {ident['decided']} of {ident['tracks']} LiDAR tracks labelled, "
+        f"{ident['dropped_claims']} competing or undecided claims dropped."
+    )
+    if ident.get("ambiguous"):
+        line += (
+            f" {ident['ambiguous']} tracks stayed undecided (boards that fit alike, or "
+            "conflicts near a crossing); their detections were not used."
+        )
+    return ["", line]
+
+
 def report_markdown(
     solution: Solution, sensors: list[Sensor], report: Report | None
 ) -> str:
@@ -158,6 +175,7 @@ def report_markdown(
             f"{len(solution.samples)} joint samples, {solution.rejected_blocks} residual "
             "blocks rejected as outliers."
         ),
+        *_identity_lines(solution),
         "",
         "## Sensors",
         "",

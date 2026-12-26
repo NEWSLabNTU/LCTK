@@ -898,7 +898,6 @@ class CalibrationConfigParser:
     def _validate(self) -> None:
         """Validate configuration consistency."""
         all_devices = set(self.lidars.keys()) | set(self.cameras.keys())
-        identities_by_device: dict[str, TargetIdentity] = {}
 
         for pair in self.calibration_pairs:
             # Check devices exist
@@ -929,26 +928,9 @@ class CalibrationConfigParser:
                     "Supported: lidar-camera, lidar-lidar"
                 )
 
-            marker = self.markers[pair.marker]
-            # Cameras only: one aruco_locator per camera reads one target's ids. A LiDAR
-            # runs one detector per marker, and several boards per LiDAR is what
-            # Constellation's identity-by-fit exists for (board_identity.py).
-            for device_name in (pair.device1, pair.device2):
-                if device_name not in self.cameras:
-                    continue
-                previous = identities_by_device.setdefault(
-                    device_name, marker.target_identity
-                )
-                if previous != marker.target_identity:
-                    raise ValueError(
-                        f"Sensor '{device_name}' is assigned different Calibration Target "
-                        "Identities: "
-                        f"{previous.target_id}@{previous.revision} "
-                        f"({previous.semantic_sha256}) and "
-                        f"{marker.target_identity.target_id}@{marker.target_identity.revision} "
-                        f"({marker.target_identity.semantic_sha256}). One sensor must use "
-                        "one semantic target per launch."
-                    )
+            # Several targets per sensor are allowed: a LiDAR runs one detector per
+            # marker and a camera one ArUco locator per target (see
+            # _derive_pipeline); LiDAR identity between them is board_identity.py's.
 
     def _get_device_type(self, device_name: str) -> DeviceType:
         """Get the type of a device by name."""
@@ -1032,33 +1014,25 @@ class CalibrationConfigParser:
                 cameras_needed.add(pair.device2)
 
         # Create aruco_locator_node nodes
+        self._aruco_topics: dict[tuple[str, str], str] = {}
         for camera_name in sorted(cameras_needed):
             camera = self.cameras[camera_name]
 
-            # M-10: one aruco_locator is created per camera, so all markers this
-            # camera observes must share a single Calibration Target Identity --
-            # every target_config resolves to exactly one physical pattern, so
-            # this check alone now carries the M-10 invariant (it used to be
-            # backed by a second, separate conflict check over `aruco_config`
-            # paths; that legacy field is gone as of W5-E1). Fail loudly on a
-            # conflict instead of silently using whichever pair came first
-            # (which would make the detector and the solver for another pair
-            # disagree on the pattern).
-            target_identities = set()
+            # M-10 / Constellation phase 5: one aruco_locator per (camera, Target
+            # Identity). A locator reads one target's ids, so a camera that sees two
+            # boards runs two, each in its own namespace; the solver for a pair takes
+            # the locator for its marker's target. With one target the namespace is
+            # the camera's alone, exactly as before.
+            markers_by_identity: dict = {}
             for pair in self.calibration_pairs:
                 if camera_name in (pair.device1, pair.device2):
                     marker = self.markers[pair.marker]
-                    target_identities.add(marker.target_identity)
+                    markers_by_identity.setdefault(marker.target_identity, []).append(
+                        pair.marker
+                    )
 
-            if len(target_identities) != 1:
-                # _validate reports the same conflict per sensor, but retain a
-                # local guard because this construction owns one locator.
-                raise ValueError(
-                    f"Camera {camera_name} does not have one Calibration Target Identity"
-                )
-
-            # Same one-locator-per-camera constraint applies to the detector tuning (H-08).
-            # Markers that omit the key fall back to the shipped default.
+            # The detector tuning is per camera: one image stream, one way to find
+            # markers in it (H-08). Markers that omit the key use the shipped default.
             aruco_detector_configs = set()
             for pair in self.calibration_pairs:
                 if camera_name in (pair.device1, pair.device2):
@@ -1073,37 +1047,36 @@ class CalibrationConfigParser:
             if len(aruco_detector_configs) > 1:
                 raise ValueError(
                     f"Camera {camera_name} observes markers with different ArUco detector "
-                    f"configs {sorted(aruco_detector_configs)}; a single aruco_locator can only "
-                    "use one. Use the same aruco_detector_config for all boards this camera "
-                    "observes."
+                    f"configs {sorted(aruco_detector_configs)}; one camera uses one. Use "
+                    "the same aruco_detector_config for all boards this camera observes."
                 )
             aruco_detector_config = next(iter(aruco_detector_configs))
 
-            node_name = f"aruco_locator_{camera_name}"
-            namespace = f"calibration/{camera_name}"
-            output_topic = f"/{namespace}/aruco_detections"
+            several = len(markers_by_identity) > 1
+            for identity, marker_names in markers_by_identity.items():
+                first = min(marker_names)
+                suffix = f"_{first}" if several else ""
+                node_name = f"aruco_locator_{camera_name}{suffix}"
+                namespace = f"calibration/{camera_name}{suffix}"
+                output_topic = f"/{namespace}/aruco_detections"
+                for name in marker_names:
+                    self._aruco_topics[(camera_name, name)] = output_topic
 
-            config.aruco_locators.append(
-                ArucoLocatorNode(
-                    node_name=node_name,
-                    namespace=namespace,
-                    camera_name=camera_name,
-                    image_topic=camera.image_topic,
-                    target_config=self.markers[
-                        next(
-                            pair.marker
-                            for pair in self.calibration_pairs
-                            if camera_name in (pair.device1, pair.device2)
-                        )
-                    ].target_config,
-                    target_identity=next(iter(target_identities)),
-                    aruco_detector_config=aruco_detector_config,
-                    output_topic=output_topic,
-                    use_best_effort_qos=camera.qos == BEST_EFFORT,
-                    transport=camera.transport,
-                    max_rate_hz=camera.max_rate_hz,
+                config.aruco_locators.append(
+                    ArucoLocatorNode(
+                        node_name=node_name,
+                        namespace=namespace,
+                        camera_name=camera_name,
+                        image_topic=camera.image_topic,
+                        target_config=self.markers[first].target_config,
+                        target_identity=identity,
+                        aruco_detector_config=aruco_detector_config,
+                        output_topic=output_topic,
+                        use_best_effort_qos=camera.qos == BEST_EFFORT,
+                        transport=camera.transport,
+                        max_rate_hz=camera.max_rate_hz,
+                    )
                 )
-            )
 
         # Create solver nodes for each calibration pair
         for pair in self.calibration_pairs:
@@ -1143,7 +1116,7 @@ class CalibrationConfigParser:
         board_topic = (
             f"/calibration/{lidar_name}_{marker_name}/calibration_board_detections"
         )
-        aruco_topic = f"/calibration/{camera_name}/aruco_detections"
+        aruco_topic = self._aruco_topics[(camera_name, marker_name)]
         output_topic = f"/{namespace}/extrinsic_transform"
 
         config.lidar_camera_solvers.append(

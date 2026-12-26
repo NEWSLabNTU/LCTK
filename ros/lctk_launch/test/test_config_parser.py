@@ -487,17 +487,29 @@ def test_different_paths_with_same_target_identity_share_sensor(tmp_path):
     )
 
 
-def test_different_target_identities_on_one_sensor_reject(tmp_path):
+def test_a_camera_seeing_two_targets_runs_one_locator_per_target(tmp_path):
+    """Constellation phase 5: a camera can see two boards. One aruco_locator reads one
+    target's ids, so the camera gets one per target, in separate namespaces, and each
+    pair's solver reads the locator for its own marker's target."""
     config_path = _write_new_schema_config(
         tmp_path,
         TARGETS / "solid_600_aruco_1_v1.json5",
         TARGETS / "hollow_1000_aruco_4_v1.json5",
     )
-
-    with pytest.raises(
-        ValueError, match="Camera Target Identities|Sensor 'camera'.*different"
-    ):
-        CalibrationConfigParser(str(config_path)).parse()
+    pipeline = CalibrationConfigParser(str(config_path)).parse()
+    camera_locators = [
+        loc for loc in pipeline.aruco_locators if loc.camera_name == "camera"
+    ]
+    assert len(camera_locators) == 2
+    assert len({loc.output_topic for loc in camera_locators}) == 2
+    assert len({loc.target_identity for loc in camera_locators}) == 2
+    for solver in pipeline.lidar_camera_solvers:
+        locator = next(
+            loc
+            for loc in camera_locators
+            if loc.output_topic == solver.aruco_detections_topic
+        )
+        assert locator.target_identity == solver.target_identity
 
 
 def test_legacy_marker_schema_rejected(tmp_path):

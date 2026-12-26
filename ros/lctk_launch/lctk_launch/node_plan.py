@@ -202,22 +202,26 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
                     ),
                 }
             )
-    cameras = []
+    # A camera that sees several targets runs one locator per target; the joint
+    # solver reads all of them for that camera.
+    cameras: dict[str, dict] = {}
     for locator in pipeline.aruco_locators:
         image = base_image_topic(locator.image_topic)
         info = (
             f"{image.rsplit('/', 1)[0]}/camera_info" if "/" in image else "camera_info"
         )
-        cameras.append(
+        entry = cameras.setdefault(
+            locator.camera_name,
             {
                 "name": locator.camera_name,
-                "detections": locator.output_topic,
+                "detections": [],
                 "image": locator.image_topic,
                 "transport": locator.transport,
                 "camera_info": info,
                 "best_effort": locator.use_best_effort_qos,
-            }
+            },
         )
+        entry["detections"].append(locator.output_topic)
     settings = pipeline.constellation
     return {
         "reference": settings.reference or None,
@@ -230,7 +234,7 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
             for path, name in sorted(board_of_file.items(), key=lambda kv: kv[1])
         },
         "lidars": [{"name": n, "detections": d} for n, d in sorted(lidars.items())],
-        "cameras": sorted(cameras, key=lambda c: c["name"]),
+        "cameras": [cameras[name] for name in sorted(cameras)],
     }
 
 

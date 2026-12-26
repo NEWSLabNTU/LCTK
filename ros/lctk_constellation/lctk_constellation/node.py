@@ -214,14 +214,13 @@ class ConstellationSolver(Node):
         for camera in graph.get("cameras", []):
             name = camera["name"]
             self.kinds[name] = "camera"
-            self._subs.append(
-                self.create_subscription(
-                    Detection2DArray,
-                    camera["detections"],
-                    self._camera_callback(name),
-                    reliable,
+            topics = camera["detections"]
+            for topic in [topics] if isinstance(topics, str) else topics:
+                self._subs.append(
+                    self.create_subscription(
+                        Detection2DArray, topic, self._camera_callback(name), reliable
+                    )
                 )
-            )
             info_qos = (
                 qos_profile_sensor_data if camera.get("best_effort", True) else reliable
             )
