@@ -67,6 +67,11 @@ class Noise:
     fit_rms_per_side_m: float = 0.25
     occlusion_fraction: float = 0.0
     occlusion_factor: float = 6.0  # enough to make the right model lose that frame
+    # Beyond this range the size mismatch no longer shows in the fit (the LiDAR's
+    # sampling is too coarse): the mismatch term fades to zero at it.
+    distinguish_range_m: float = float("inf")
+    # Boards hide each other: a board behind another holder's board is not seen.
+    board_occlusion: bool = True
 
 
 @dataclass
@@ -273,6 +278,25 @@ def default_scene(
     )
 
 
+def _hidden(scene, board, inv_sensor, t, centre) -> bool:
+    """Whether another board, nearer to the sensor, covers this board's centre."""
+    ray = centre / np.linalg.norm(centre)
+    for other in scene.boards:
+        if other is board:
+            continue
+        traj = scene.trajectories[other.name]
+        if not traj.start <= t <= traj.start + traj.duration():
+            continue
+        oc = (inv_sensor @ traj.pose(t))[:3, 3]
+        along = float(oc @ ray)
+        if (
+            0 < along < np.linalg.norm(centre)
+            and np.linalg.norm(oc - along * ray) < other.side / 2
+        ):
+            return True
+    return False
+
+
 def _across_rings(centre: np.ndarray) -> np.ndarray:
     """Unit vector perpendicular to the ray, in its vertical plane (sensor z up)."""
     ray = centre / np.linalg.norm(centre)
@@ -311,6 +335,8 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                 cos_inc = np.dot(normal, -centre) / rng_m
                 if cos_inc <= np.cos(np.radians(noise.max_incidence_deg)):
                     continue  # back face (holder) or grazing
+                if noise.board_occlusion and _hidden(scene, board, inv, true_t, centre):
+                    continue
                 stamp = float(true_t + sensor.offset)
                 if sensor.kind == "lidar":
                     sigma = noise.lidar_centre + noise.lidar_centre_per_m * rng_m
@@ -336,9 +362,12 @@ def simulate(scene: Scene) -> tuple[list[Sensor], list[Observation], GroundTruth
                     claims = scene.boards if noise.claim_all_targets else [board]
                     occluded = rng.random() < noise.occlusion_fraction
                     for target in claims:
+                        fade = max(0.0, 1.0 - rng_m / noise.distinguish_range_m)
                         rms = noise.fit_rms * abs(
                             1 + 0.2 * rng.normal()
-                        ) + noise.fit_rms_per_side_m * abs(target.side - board.side)
+                        ) + fade * noise.fit_rms_per_side_m * abs(
+                            target.side - board.side
+                        )
                         if occluded and target is board:
                             rms *= noise.occlusion_factor
                         observations.append(
@@ -402,11 +431,17 @@ def two_board_scene(
     scene = default_scene(seed=seed, offsets=offsets)
     small = SimBoard("small_board", 0.6, 0.5)
     large = SimBoard("large_board", 0.9, 0.75)
+    # A second person walks with their own gait: another speed, rhythm and wrist.
     second = Trajectory(
         np.array(
             [[8.0, 3.0], [5.5, 0.5], [7.5, -2.5], [5.0, -4.0], [8.5, -0.5], [6.0, 3.5]]
         ),
         start=scene.trajectories["board"].start,
+        speed=0.3,
+        speed_period=5.5,
+        pan_amplitude_deg=22.0,
+        tilt_amplitude_deg=12.0,
+        height=1.55,
     )
     scene.boards = [small, large]
     scene.trajectories = {
@@ -414,4 +449,53 @@ def two_board_scene(
         "large_board": second,
     }
     scene.noise = Noise(claim_all_targets=True, occlusion_fraction=occlusion_fraction)
+    return scene
+
+
+def several_board_scene(
+    seed: int = 0,
+    scenario: str = "two",
+    occlusion_fraction: float = 0.0,
+) -> Scene:
+    """Identity stress scenes (#31). ``scenario`` is one of:
+
+    - ``two``: 0.6 m and 0.9 m boards, independent paths;
+    - ``crossing``: the same two boards walked through each other's path at once;
+    - ``three``: 0.6, 0.9 and 1.2 m boards;
+    - ``far``: two boards walked near the LiDARs' size-distinguishing range limit;
+    - ``equal_one_lidar``: two 0.6 m boards, one LiDAR, two cameras.
+    """
+    scene = two_board_scene(seed=seed, occlusion_fraction=occlusion_fraction)
+    base = scene.trajectories["small_board"]
+    if scenario == "crossing":
+        a = Trajectory(
+            np.array([[5.0, -4.0], [7.5, 4.0], [5.0, -4.0]]), start=base.start
+        )
+        b = Trajectory(
+            np.array([[7.5, -4.0], [5.0, 4.0], [7.5, -4.0]]),
+            start=base.start,
+            speed=0.27,
+            speed_period=6.0,
+            pan_amplitude_deg=22.0,
+        )
+        scene.trajectories = {"small_board": a, "large_board": b}
+    elif scenario == "three":
+        huge = SimBoard("huge_board", 1.2, 1.0)
+        scene.boards = [*scene.boards, huge]
+        scene.trajectories["huge_board"] = Trajectory(
+            np.array([[9.0, 0.0], [6.5, 3.0], [9.5, 2.0], [7.0, -3.0], [9.0, -1.0]]),
+            start=base.start,
+        )
+    elif scenario == "far":
+        scene.noise.distinguish_range_m = 9.0
+    elif scenario == "equal_one_lidar":
+        twin = SimBoard("twin_board", 0.6, 0.5)
+        scene.boards = [scene.boards[0], twin]
+        scene.trajectories = {
+            "small_board": base,
+            "twin_board": scene.trajectories["large_board"],
+        }
+        scene.sensors = [s for s in scene.sensors if s.name != "front_lidar"]
+    elif scenario != "two":
+        raise ValueError(f"unknown scenario {scenario!r}")
     return scene

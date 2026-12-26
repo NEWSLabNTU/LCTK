@@ -508,7 +508,7 @@ def prepare(
     # Several per-target detectors may claim one LiDAR cluster: keep the claim whose
     # model fits best, decided per track, before anything is tracked.
     observations, incidence_dropped = _drop_grazing(by_name, observations, opts)
-    observations, identity_report = identity.resolve(observations)
+    observations, identity_report = identity.resolve(observations, sensors=by_name)
     identity_report.incidence_dropped = incidence_dropped
     tracks = build_tracks(
         by_name, observations, opts.max_gap, smooth_window=opts.smooth_window

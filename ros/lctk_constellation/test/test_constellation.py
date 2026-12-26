@@ -257,3 +257,38 @@ def test_report_is_written(solved, tmp_path):
     paths = export.write_all(tmp_path, solution, sensors, quality.report(solution))
     text = paths["report"].read_text()
     assert "## Sensors" in text and "## Coverage per edge" in text
+
+
+def _true_board_any(scene, obs):
+    sensor = next(s for s in scene.sensors if s.name == obs.sensor)
+    inv = geometry.invert(sensor.pose)
+    t = obs.stamp - sensor.offset
+    distances = {
+        name: np.linalg.norm((inv @ traj.pose(t))[:3, 3] - obs.centre)
+        for name, traj in scene.trajectories.items()
+        if traj.start <= t <= traj.start + traj.duration()
+    }
+    return min(distances, key=distances.get)
+
+
+@pytest.mark.parametrize(
+    "scenario", ["two", "crossing", "three", "far", "equal_one_lidar"]
+)
+@pytest.mark.parametrize("seed", [0, 7])
+def test_identity_scenarios_never_mislabel(scenario, seed):
+    """#29-#31: crossing paths (track swaps), three holders, boards hiding each other,
+    boards near the size-distinguishing range limit, and equal-size boards with one
+    LiDAR (decided through camera motion). No kept claim may name the wrong board,
+    and most detections must survive."""
+    scene = sim.several_board_scene(
+        seed=seed, scenario=scenario, occlusion_fraction=0.2
+    )
+    sensors, obs, _ = sim.simulate(scene)
+    kept, _ = identity.resolve(obs, sensors={s.name: s for s in sensors})
+    lidar = [o for o in kept if isinstance(o, observations.LidarObservation)]
+    detections = sum(isinstance(o, observations.LidarObservation) for o in obs) // len(
+        scene.boards
+    )
+    wrong = [o for o in lidar if o.board != _true_board_any(scene, o)]
+    assert not wrong, f"{len(wrong)} of {len(lidar)} kept claims name the wrong board"
+    assert len(lidar) >= 0.5 * detections
