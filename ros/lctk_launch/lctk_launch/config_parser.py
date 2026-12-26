@@ -19,6 +19,7 @@ from pathlib import Path
 import yaml
 from lctk_target import TargetIdentity, load_target
 
+from lctk_launch import board_identity
 from lctk_launch.calibration_planner import CalibrationPlan, compute_plan, format_plan
 from lctk_launch.session import (
     DataSource,
@@ -77,6 +78,8 @@ _LIDAR_DEVICE_KEYS = {
     "detector_config",
     "bbox_config",
     "qos",
+    "profile",
+    "angular_resolution_deg",
 }
 _CAMERA_DEVICE_KEYS = {"image_topic", "qos"}
 _MARKER_KEYS = {
@@ -126,6 +129,9 @@ class LidarDevice:
     # stated value (or None) until `_resolve_transport` replaces it with the
     # resolved one; see lctk_launch/transport.py for the three rules.
     qos: str | None = None
+    # Angular resolution (horizontal, vertical) in degrees, from `profile` or
+    # `angular_resolution_deg`; None when the manifest names neither.
+    resolution_deg: tuple[float, float] | None = None
 
 
 @dataclass
@@ -310,6 +316,8 @@ class PipelineConfig:
     constellation: ConstellationSettings = field(
         default_factory=ConstellationSettings
     )  # Optional `constellation:` section
+    # Every pair of distinct targets LiDARs observe, with what tells them apart.
+    target_pairs: list = field(default_factory=list)
     # Optional `data:` section. `None` means the config is a plain calibration
     # config rather than a session manifest -- it says nothing about where the
     # data comes from, so LCTK starts nothing and every device states its topic,
@@ -384,6 +392,22 @@ class CalibrationConfigParser:
         markers_config = raw_config.get("markers", {})
         self._parse_markers(markers_config)
         self._parse_marker_pairs(markers_config)
+        self.target_pairs = board_identity.check(
+            {
+                name: m.target_identity.semantic_sha256
+                for name, m in self.markers.items()
+            },
+            {
+                m.target_identity.semantic_sha256: load_target(m.target_config)
+                for m in self.markers.values()
+            },
+            {
+                pair.marker
+                for pair in self.calibration_pairs
+                if pair.device1 in self.lidars or pair.device2 in self.lidars
+            },
+            len(self.lidars),
+        )
 
         self._parse_sync(raw_config.get("sync"))
         self._parse_assisted(raw_config.get("assisted"))
@@ -732,6 +756,9 @@ class CalibrationConfigParser:
                 detector_config_override=detector_config_override,
                 bbox_config_override=bbox_config_override,
                 qos=self._stated_qos(config, f"lidar '{name}'"),
+                resolution_deg=board_identity.resolution_deg(
+                    config.get("profile"), config.get("angular_resolution_deg")
+                ),
             )
 
         # Parse cameras
@@ -846,7 +873,12 @@ class CalibrationConfigParser:
                 )
 
             marker = self.markers[pair.marker]
+            # Cameras only: one aruco_locator per camera reads one target's ids. A LiDAR
+            # runs one detector per marker, and several boards per LiDAR is what
+            # Constellation's identity-by-fit exists for (board_identity.py).
             for device_name in (pair.device1, pair.device2):
+                if device_name not in self.cameras:
+                    continue
                 previous = identities_by_device.setdefault(
                     device_name, marker.target_identity
                 )
@@ -879,6 +911,7 @@ class CalibrationConfigParser:
             sync=self._sync,
             assisted=self._assisted,
             constellation=self._constellation,
+            target_pairs=self.target_pairs,
             data=self._data,
         )
 

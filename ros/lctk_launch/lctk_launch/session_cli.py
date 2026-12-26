@@ -22,6 +22,21 @@ from lctk_launch.session import (
 )
 
 
+def _print_identity_ranges(pipeline) -> None:
+    """For each pair of targets LiDARs observe, the range up to which each LiDAR tells
+    them apart (#3)."""
+    from lctk_launch.board_identity import distinguishable_range_m
+
+    for pair in pipeline.target_pairs:
+        print(f"  targets {pair.a} / {pair.b}: {pair.reason}")
+        for name, lidar in pipeline.lidars.items():
+            if lidar.resolution_deg is None:
+                print(f"    {name}: no profile; set `profile:` to see its range")
+            else:
+                metres = distinguishable_range_m(pair.gap_m, lidar.resolution_deg)
+                print(f"    {name}: distinguishable up to {metres:.1f} m")
+
+
 def _check(spec: str) -> int:
     """Resolve everything a run needs and report it, without starting a graph."""
     try:
@@ -51,6 +66,7 @@ def _check(spec: str) -> int:
         )
     if source.kind == "bag":
         print(f"  bag records: {', '.join(bag_topics(source.path))}")
+    _print_identity_ranges(pipeline)
     print("OK")
     return 0
 

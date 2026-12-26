@@ -17,8 +17,10 @@ devices:
   lidars:
     vlp32:
       pointcloud_topic: /velodyne_points
+      profile: vlp32c
     falcon:
       pointcloud_topic: /iv_points
+      profile: falcon_k
       detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/seyond.json5
   cameras:
     zed:
