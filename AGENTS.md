@@ -171,8 +171,9 @@ just
 ## Current State Pointers
 
 - Open issues and statuses: [GitHub issues](https://github.com/NEWSLabNTU/LCTK/issues).
-  The **Constellation** track (multi-sensor calibration graph) is tracked by #1, #9, #17, #23,
-  #27 and #32, label `T-constellation`
+  The **Constellation** track (multi-sensor calibration graph) is tracked by #9, #17, #27
+  and #32, label `T-constellation`; phases 1 (#1) and 4 (#23) are done, phase 3 (retiring the
+  pairwise solvers) waits on a curved-walk field recording (#149)
   (design: `docs/superpowers/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
 - Remaining open issues need hardware/operator work (field data or RViz
   verification); check the tracker before assuming an issue is fixable
@@ -783,7 +784,12 @@ there, not in the launch file.
   pairwise solver and `tf_tree_broadcaster`: one node reads every detector output plus each
   camera's `camera_info` and publishes the whole TF tree itself. Markers that name the same
   Target Definition file are one physical board. Tuning comes from the optional
-  `constellation:` section (`reference`, `output_dir`, `solve_period_s`, `min_observations`)
+  `constellation:` section (`reference`, `output_dir`, `solve_period_s`, `min_observations`,
+  `review_port`, `review_bind_host`). It serves an unauthenticated review page on
+  `127.0.0.1:8090` (sensor graph, residual timeline with range rejection, camera overlays).
+  Several boards may be carried at once: a camera runs one `aruco_locator` per Target
+  Identity it sees, and LiDAR clusters are labelled by track-level model-fit votes or, for
+  equal sizes, by matching camera board motion. Guide: `book/src/user-guide/constellation.md`
 
 **Synchronizer Parameters (Conflux):**
 
