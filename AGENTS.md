@@ -171,7 +171,8 @@ just
 ## Current State Pointers
 
 - Open issues and statuses: [GitHub issues](https://github.com/NEWSLabNTU/LCTK/issues).
-  The multi-sensor joint calibration plan is tracked by #1, #9, #17, #23, #27 and #32
+  The **Constellation** track (multi-sensor calibration graph) is tracked by #1, #9, #17, #23,
+  #27 and #32, label `T-constellation`
   (design: `docs/superpowers/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
 - Remaining open issues need hardware/operator work (field data or RViz
   verification); check the tracker before assuming an issue is fixable

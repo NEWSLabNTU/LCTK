@@ -1,6 +1,9 @@
-# Multi-Sensor Joint Calibration Design
+# Constellation: Multi-Sensor Joint Calibration Design
 
-Status: accepted design, not yet implemented. Tracking issues: Phase 1
+**Constellation** is the track that turns LCTK's chained pairwise solves into one
+calibration graph over every sensor in a session.
+
+Status: accepted design, being implemented. Tracking issues: Phase 1
 [#1](https://github.com/NEWSLabNTU/LCTK/issues/1), Phase 2
 [#9](https://github.com/NEWSLabNTU/LCTK/issues/9), Phase 3
 [#17](https://github.com/NEWSLabNTU/LCTK/issues/17), Phase 4
@@ -58,7 +61,7 @@ Identity rules, checked by the session parser and `lctk_session check`:
 | 1 | ids unique; boards may share a size | match LiDAR tracks to camera-id tracks by trajectory |
 | 2 or more | ids unique **and** board sizes distinct, gaps above the separation threshold | measured size |
 
-Separation threshold: a size gap of at least
+For solid targets the rule reduces to a size gap of at least
 `4 × horizontal angular step × max classification range + edge-fit margin`.
 For a VLP-32C (0.2° at 10 Hz), 0.6 m and 0.9 m boards stay separable to about
 14 m. Each LiDAR model gets a resolution profile; targets are the VLP-32C and
@@ -66,10 +69,12 @@ solid-state units such as the Seyond Robin-W and Falcon. Lower-resolution
 LiDARs are out of scope.
 
 With one `lidar_board_detector` per (lidar, marker), two detectors can claim
-the same point cluster. Size decides: the cluster goes to the target whose
-size fits, judged per track over many frames. Only clean four-edge fits vote,
-larger clean measurements weigh more (occlusion only shrinks a board), and a
-sudden size drop is treated as occlusion. A track stays *pending* until its
+the same point cluster. Identity is **model selection**: the detector already
+fits the full target model with ICP, so each candidate target is fitted to the
+cluster and the best fit wins, judged per track over many frames. Size is part
+of the model; a raw outline measurement is not used because it is unreliable on
+hollow targets. Only clean fits vote, and a sudden worsening is treated as
+occlusion. A track stays *pending* until its
 identity is confident; its samples are buffered and labelled afterwards.
 
 ## Motion, not stillness, for LiDAR-LiDAR
@@ -80,7 +85,11 @@ region two sensors share, stops to pan and tilt the board about ±30°, and
 varies the height.
 
 - Each sensor's board track is smoothed with a spline; samples are taken at
-  common times from the splines instead of pairing frames.
+  common times from the splines instead of pairing frames. Conflux grouping
+  stays for still captures, but a group needs any two or more sensors, not all
+  of them; moving mode uses per-stream track buffers.
+- Assisted still capture stays as an input: a still placement is a very slow
+  sample.
 - LiDAR-LiDAR uses board centres and **signed** normals (both sensors see the
   same face).
 - Camera terms use corner reprojection in pixels; PnP poses only initialise.
@@ -109,7 +118,9 @@ calibration planner's spanning tree. Hypotheses that place a sensor behind
 the board are discarded.
 
 The maintained solvers are Python (OpenCV, `scipy.optimize.least_squares`
-against the apt numpy and scipy). Prototype the joint solve on
+against the apt numpy and scipy), so the joint solver node and the simulator
+are Python too. The joint solver is the only joint estimator in the repo:
+Phase 5.3 (#143) adds its LiDAR-camera residuals to it. Prototype the joint solve on
 `scipy.optimize.least_squares`; move to a Rust least-squares crate or a
 custom Levenberg-Marquardt only if simulator benchmarks show it is too slow
 or not robust enough. Record the decision in a spec.
@@ -124,6 +135,24 @@ overwrites the estimate.
 
 Edges between sensors that never see one face together are not forced; the
 graph connects them through other sensors.
+
+Graph-level quality: loop-closure consistency over every cycle and held-out
+evaluation of the fixed joint extrinsics (ADR-0009), reported through
+`lctk_quality` and scored by `calibration_judge` (#150).
+
+## Export
+
+`lctk_autoware_export` patches one LiDAR-camera entry today. The joint result
+is exported for every sensor relative to the kit frame in one pass, keeping the
+frame-convention handling in `lctk_autoware_export`, plus TF YAML, a
+static-transform launch file and a URDF snippet (#15).
+
+## Validation on real data
+
+Simulator results gate development; real recordings gate retirement. The
+joint solve must match or beat the pairwise results on the recorded
+multi-sensor sessions (golf-cart two-LiDAR plus camera, `twolidar-vlp32-falcon`)
+before anything pairwise is retired (#149 gates #17).
 
 ## Inputs
 
@@ -163,8 +192,8 @@ Test data comes from a simulator with ground truth:
 | Phase | Tracking issue | Content |
 |---|---|---|
 | 1. Foundations | #1 | simulator (observation level), identity rules and LiDAR profiles in the session schema, detector output extensions, CompressedImage input, stamp checks, observation message, multi-host example |
-| 2. Joint solve, one board | #9 | N-stream association, offset and Kabsch initialisation, scipy prototype, joint solver node, node_plan wiring, exports, sensor-level simulator |
-| 3. Retire pairwise solving | #17 | route or retire the pairwise solvers, planner as initialiser, docs |
+| 2. Joint solve, one board | #9 | N-stream association, offset and Kabsch initialisation, scipy prototype, joint solver node, node_plan wiring, multi-sensor export, sensor-level simulator, graph quality (#150), field validation (#149) |
+| 3. Retire pairwise solving | #17 | after #149: route or retire the pairwise solvers (still capture kept as input), planner as initialiser, docs |
 | 4. Review UI | #23 | multi-sensor review page |
 | 5. Multiple boards | #27 | size identity, pending tracks, single-LiDAR trajectory matching, scenarios |
 | Future | #32 | remote detectors, intrinsic refinement, more LiDAR profiles, continuous-time trajectories |
@@ -175,11 +204,12 @@ Test data comes from a simulator with ground truth:
 |---|---|
 | Sessions stay the input; sensor pipelines stay the user's | Users own drivers, hosts and clock sync |
 | One joint solve instead of chained pairwise solves | Uses every sample once, cross-checks loops, connects sensors without overlap |
-| LiDAR identity from board size | Different sizes are easy to make; holes and retro-reflective strips are not |
+| LiDAR identity by target model selection | Different sizes are easy to make; the detector already fits target models, and raw outline size is unreliable on hollow targets |
 | Equal sizes only with fewer than two LiDARs | Two LiDARs cannot tell equal boards apart |
 | LiDAR orientation from board motion | Only centre and normal needed; square symmetry irrelevant |
 | Same-face observations, signed normals | The holder blocks the back face |
 | Slow motion instead of mandatory PTP | Many sensors lack PTP; offsets are estimated |
-| scipy first, Rust crate or custom solver if needed | The solvers are Python and scipy is already a dependency |
+| Python joint solver and simulator; scipy first, Rust crate or custom solver if needed | The solvers are Python and scipy is already a dependency |
+| Field validation gates retirement | Simulator accuracy does not prove real-data accuracy |
 | Extend the assisted review page | One UI, existing sync and transport (phases 10–12) |
 | Simulator for test data | Ground truth and repeatable motion scenarios |
