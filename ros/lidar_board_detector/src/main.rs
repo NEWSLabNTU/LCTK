@@ -340,6 +340,43 @@ fn plane_inliers_publisher_options() -> PublisherOptions<'static> {
     options
 }
 
+/// Concatenate clouds with one point layout into one, stamped at the middle cloud.
+///
+/// Per-point time fields are relative to each cloud's own stamp, so they would be wrong
+/// in the merged cloud; they are renamed away and the merged board is stamped with the
+/// middle cloud's time instead. `None` if the layouts differ (a driver restart, say),
+/// in which case only the newest cloud is kept for next time.
+fn merge_clouds(clouds: &std::collections::VecDeque<PointCloud2>) -> Option<PointCloud2> {
+    let newest = clouds.back()?;
+    let same_layout = clouds.iter().all(|c| {
+        c.point_step == newest.point_step
+            && c.is_bigendian == newest.is_bigendian
+            && c.fields.len() == newest.fields.len()
+            && c.fields
+                .iter()
+                .zip(&newest.fields)
+                .all(|(a, b)| a.name == b.name && a.offset == b.offset && a.datatype == b.datatype)
+    });
+    if !same_layout {
+        return Some(newest.clone());
+    }
+    let mut merged = clouds[clouds.len() / 2].clone();
+    merged.data = clouds.iter().flat_map(|c| c.data.iter().copied()).collect();
+    let points: usize = clouds
+        .iter()
+        .map(|c| (c.width as usize) * (c.height as usize))
+        .sum();
+    merged.height = 1;
+    merged.width = points as u32;
+    merged.row_step = merged.point_step * merged.width;
+    for field in &mut merged.fields {
+        if matches!(field.name.as_str(), "time_stamp" | "t" | "time") {
+            field.name = format!("{}_unmerged", field.name);
+        }
+    }
+    Some(merged)
+}
+
 fn identity_message(identity: &TargetIdentity) -> CalibrationTargetIdentity {
     CalibrationTargetIdentity {
         schema_version: identity.schema_version,
@@ -967,6 +1004,28 @@ impl CalibrationBoardLocatorNode {
         let latest_msg_for_callback = Arc::clone(&latest_msg);
         let latest_msg_for_processing = Arc::clone(&latest_msg);
 
+        // Constellation (#5): a non-repeating scanner covers the board only over several
+        // clouds, so the last N clouds can be merged before fitting. 1 fits each cloud.
+        let accumulate_clouds = node
+            .declare_parameter::<i64>("accumulate_clouds")
+            .default(1)
+            .mandatory()?
+            .get();
+        if accumulate_clouds < 1 {
+            return Err(anyhow!(
+                "accumulate_clouds must be at least 1, got {accumulate_clouds}"
+            ));
+        }
+        let accumulate_clouds = accumulate_clouds as usize;
+        if accumulate_clouds > 1 {
+            log_info!(
+                LOGGER_NAME,
+                "Merging the last {accumulate_clouds} clouds before each fit"
+            );
+        }
+        let recent_clouds: std::sync::Mutex<std::collections::VecDeque<PointCloud2>> =
+            std::sync::Mutex::new(std::collections::VecDeque::new());
+
         // Create subscription to PointCloud2 - callback just stores the latest message
         let mut pointcloud_options = SubscriptionOptions::new("input_pointcloud");
         pointcloud_options.qos = qos_profile;
@@ -980,6 +1039,19 @@ impl CalibrationBoardLocatorNode {
                     msg.header.stamp.sec,
                     msg.header.stamp.nanosec
                 );
+                let msg = if accumulate_clouds > 1 {
+                    let mut recent = recent_clouds.lock().unwrap_or_else(|e| e.into_inner());
+                    recent.push_back(msg);
+                    while recent.len() > accumulate_clouds {
+                        recent.pop_front();
+                    }
+                    match merge_clouds(&recent) {
+                        Some(merged) => merged,
+                        None => return,
+                    }
+                } else {
+                    msg
+                };
                 // Store the latest message (overwrites any previous unprocessed message)
                 latest_msg_for_callback.store(Arc::new(Some(Arc::new(msg))));
             })?;
@@ -3495,5 +3567,68 @@ mod voxel_downsample_tests {
             result_nan, points,
             "non-finite voxel should pass points through unchanged"
         );
+    }
+}
+
+#[cfg(test)]
+mod merge_clouds_tests {
+    use super::*;
+
+    fn cloud(points: &[[f32; 4]], stamp_sec: i32) -> PointCloud2 {
+        let fields = ["x", "y", "z", "time"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| PointField {
+                name: name.to_string(),
+                offset: 4 * i as u32,
+                datatype: 7,
+                count: 1,
+            })
+            .collect();
+        let data = points
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes()))
+            .collect();
+        let mut msg = PointCloud2 {
+            height: 1,
+            width: points.len() as u32,
+            fields,
+            point_step: 16,
+            row_step: 16 * points.len() as u32,
+            data,
+            ..Default::default()
+        };
+        msg.header.stamp.sec = stamp_sec;
+        msg
+    }
+
+    #[test]
+    fn merged_cloud_holds_every_point_stamped_at_the_middle() {
+        let clouds: std::collections::VecDeque<_> = [
+            cloud(&[[1.0, 0.0, 0.0, 0.0]], 10),
+            cloud(&[[2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]], 11),
+            cloud(&[[4.0, 0.0, 0.0, 0.0]], 12),
+        ]
+        .into_iter()
+        .collect();
+        let merged = merge_clouds(&clouds).expect("same layout merges");
+        assert_eq!(merged.width, 4);
+        assert_eq!(merged.data.len(), 4 * 16);
+        assert_eq!(merged.header.stamp.sec, 11);
+        // Relative point times would be wrong after merging; the field is renamed away.
+        assert!(merged.fields.iter().all(|f| f.name != "time"));
+    }
+
+    #[test]
+    fn a_layout_change_keeps_only_the_newest_cloud() {
+        let mut other = cloud(&[[5.0, 0.0, 0.0, 0.0]], 13);
+        other.point_step = 20;
+        let clouds: std::collections::VecDeque<_> =
+            [cloud(&[[1.0, 0.0, 0.0, 0.0]], 10), other.clone()]
+                .into_iter()
+                .collect();
+        let merged = merge_clouds(&clouds).expect("newest is kept");
+        assert_eq!(merged.point_step, 20);
+        assert_eq!(merged.width, 1);
     }
 }

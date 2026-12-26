@@ -261,6 +261,7 @@ def _board_detectors(pipeline, settings, log_arguments) -> list[PlanEntry]:
             "use_best_effort_qos": detector.use_best_effort_qos,
             "target_config": detector.target_config,
             "detector_config": detector.detector_config,
+            "accumulate_clouds": detector.accumulate_clouds,
         }
         # bbox_config is optional: the detector reads it only when its tuning
         # selects detection_mode=bbox. Omit the key entirely when absent --

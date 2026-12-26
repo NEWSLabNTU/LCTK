@@ -80,6 +80,7 @@ _LIDAR_DEVICE_KEYS = {
     "qos",
     "profile",
     "angular_resolution_deg",
+    "accumulate_clouds",
 }
 _CAMERA_DEVICE_KEYS = {"image_topic", "qos", "transport", "max_rate_hz"}
 _MARKER_KEYS = {
@@ -132,6 +133,15 @@ class LidarDevice:
     # Angular resolution (horizontal, vertical) in degrees, from `profile` or
     # `angular_resolution_deg`; None when the manifest names neither.
     resolution_deg: tuple[float, float] | None = None
+    # Merge this many consecutive clouds before each fit: for non-repeating scanners
+    # that cover the board only over several clouds. 1 fits each cloud alone.
+    accumulate_clouds: int = 1
+
+
+def _positive_int(value, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{what} must be a positive integer, got {value!r}")
+    return value
 
 
 def base_image_topic(topic: str) -> str:
@@ -256,6 +266,7 @@ class LidarBoardDetectorNode:
     # Its detection publisher is not covered: that topic is LCTK's on both
     # ends, so the nodes pin it rather than take it from a session.
     use_best_effort_qos: bool = True
+    accumulate_clouds: int = 1
 
 
 @dataclass
@@ -774,6 +785,10 @@ class CalibrationConfigParser:
                 resolution_deg=board_identity.resolution_deg(
                     config.get("profile"), config.get("angular_resolution_deg")
                 ),
+                accumulate_clouds=_positive_int(
+                    config.get("accumulate_clouds", 1),
+                    f"lidar '{name}': accumulate_clouds",
+                ),
             )
 
         # Parse cameras
@@ -1000,6 +1015,7 @@ class CalibrationConfigParser:
                     bbox_config=bbox_config,
                     output_topic=output_topic,
                     use_best_effort_qos=lidar.qos == BEST_EFFORT,
+                    accumulate_clouds=lidar.accumulate_clouds,
                 )
             )
 
