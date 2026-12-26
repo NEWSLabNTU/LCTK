@@ -247,7 +247,7 @@ def render(
 
     def stamp(t: float) -> Time:
         sec = int(np.floor(t))
-        return Time(sec=sec, nanosec=int(round((t - sec) * 1e9)) % 1_000_000_000)
+        return Time(sec=sec, nanosec=int(np.rint((t - sec) * 1e9)) % 1_000_000_000)
 
     fields = [
         PointField(name="x", offset=0, datatype=7, count=1),
@@ -300,6 +300,8 @@ def render(
             ok, jpeg = cv2.imencode(
                 ".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, opts.jpeg_quality]
             )
+            if not ok:
+                raise RuntimeError(f"JPEG encoding failed for {s.name} at t={t:.3f}")
             frame = f"{s.name}_optical_frame"
             img = CompressedImage(format="jpeg", data=jpeg.tobytes())
             img.header.stamp, img.header.frame_id = stamp(header_t), frame
