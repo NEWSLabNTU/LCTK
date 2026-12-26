@@ -12,7 +12,7 @@ use opencv::{
     prelude::*,
 };
 use rclrs::{PublisherOptions, SubscriptionOptions, *};
-use sensor_msgs::msg::{CameraInfo, Image as ImageMsg};
+use sensor_msgs::msg::{CameraInfo, CompressedImage, Image as ImageMsg};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
@@ -174,9 +174,52 @@ fn calculate_bounding_box(corners: &[Point2D]) -> BoundingBox2D {
 
 /// ArUco detection ROS 2 node
 #[allow(dead_code)]
+
+/// The image subscription, whichever transport the session chose.
+enum ImageSubscription {
+    Raw(Subscription<ImageMsg>),
+    Compressed(Subscription<CompressedImage>),
+}
+
+/// Admits at most `rate_hz` frames per second of *header* time, so a bag replayed
+/// at any speed drops the same frames. A stamp that goes backwards (a replay
+/// restarting) is admitted and restarts the count.
+struct FrameThrottle {
+    min_interval_s: f64,
+    last_s: std::sync::Mutex<Option<f64>>,
+}
+
+impl FrameThrottle {
+    fn new(rate_hz: f64) -> Self {
+        let min_interval_s = if rate_hz > 0.0 { 1.0 / rate_hz } else { 0.0 };
+        Self {
+            min_interval_s,
+            last_s: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn admit(&self, header: &Header) -> bool {
+        if self.min_interval_s == 0.0 {
+            return true;
+        }
+        let t = header.stamp.sec as f64 + header.stamp.nanosec as f64 * 1e-9;
+        let mut last = self.last_s.lock().unwrap_or_else(|e| e.into_inner());
+        // A 1% tolerance keeps a 10 Hz throttle on a 30 Hz camera at every third frame
+        // instead of every fourth, despite stamp jitter.
+        let admit = match *last {
+            None => true,
+            Some(previous) => t < previous || t - previous >= 0.99 * self.min_interval_s,
+        };
+        if admit {
+            *last = Some(t);
+        }
+        admit
+    }
+}
+
 pub struct ArucoLocatorNode {
     _camera_info_subscription: Subscription<CameraInfo>,
-    _image_subscription: Subscription<ImageMsg>,
+    _image_subscription: ImageSubscription,
     detection_publisher: Publisher<Detection2DArray>,
     overlay_publisher: Option<Publisher<ImageMsg>>,
     // Latched identity of the Target Definition used to construct this detector.
@@ -264,6 +307,37 @@ impl ArucoLocatorNode {
             }
         );
 
+        // Constellation (#4): "compressed" subscribes to sensor_msgs/CompressedImage,
+        // for cameras streamed from another host; "raw" keeps sensor_msgs/Image.
+        let image_transport: String = node
+            .declare_parameter::<Arc<str>>("image_transport")
+            .default("raw".into())
+            .mandatory()?
+            .get()
+            .to_string();
+        if image_transport != "raw" && image_transport != "compressed" {
+            bail!("image_transport must be 'raw' or 'compressed', got '{image_transport}'");
+        }
+        // Frames closer than 1/max_rate_hz (by header stamp, so a replay at any speed
+        // drops the same frames) are skipped. 0 processes every frame.
+        let max_rate_hz: f64 = node
+            .declare_parameter("max_rate_hz")
+            .default(0.0)
+            .mandatory()?
+            .get();
+        if !(max_rate_hz >= 0.0 && max_rate_hz.is_finite()) {
+            bail!("max_rate_hz must be finite and >= 0, got {max_rate_hz}");
+        }
+        log_info!(
+            LOGGER_NAME,
+            "Image transport: {image_transport}; max rate: {}",
+            if max_rate_hz > 0.0 {
+                format!("{max_rate_hz} Hz")
+            } else {
+                "every frame".to_string()
+            }
+        );
+
         // ROS 2 Best Practice: Subscribe to base topics and let launch files handle remapping
         // The node subscribes to generic "image" topic (remapped by launch file)
         // and derives the camera_info topic from the image topic namespace
@@ -289,9 +363,31 @@ impl ArucoLocatorNode {
         let mut image_options = SubscriptionOptions::new(image_topic);
         image_options.qos = qos_profile;
 
-        // Create a temporary subscription to get resolved topic name
-        let temp_image_subscription = node.create_subscription(image_options, |_: ImageMsg| {})?;
-        let resolved_image_topic = temp_image_subscription.topic_name().clone();
+        // Create a temporary subscription to get resolved topic name. It must have the
+        // transport's own type: rclrs releases it lazily, and one participant cannot
+        // hold two subscriptions of different types on one topic.
+        let temp_image_subscription = if image_transport == "compressed" {
+            ImageSubscription::Compressed(
+                node.create_subscription(image_options, |_: CompressedImage| {})?,
+            )
+        } else {
+            ImageSubscription::Raw(node.create_subscription(image_options, |_: ImageMsg| {})?)
+        };
+        let resolved_image_topic = match &temp_image_subscription {
+            ImageSubscription::Raw(sub) => sub.topic_name().clone(),
+            ImageSubscription::Compressed(sub) => sub.topic_name().clone(),
+        };
+        // image_transport convention: `<base>/compressed` carries `<base>`, whose
+        // camera_info is the sibling of `<base>`.
+        let base_image_topic = if image_transport == "compressed" {
+            resolved_image_topic
+                .strip_suffix("/compressed")
+                .unwrap_or(&resolved_image_topic)
+                .to_string()
+        } else {
+            resolved_image_topic.clone()
+        };
+        let resolved_image_topic = base_image_topic;
 
         // Derive camera_info topic from resolved image topic
         let camera_info_topic = if let Some(last_slash) = resolved_image_topic.rfind('/') {
@@ -372,17 +468,49 @@ impl ArucoLocatorNode {
 
         let mut image_options = SubscriptionOptions::new(image_topic);
         image_options.qos = qos_profile;
-        let image_subscription =
-            node.create_subscription(image_options, move |msg: ImageMsg| {
-                Self::image_callback(
-                    msg,
-                    Arc::clone(&detector_state_image),
-                    &detection_publisher_image,
-                    &overlay_publisher_image,
-                    Arc::clone(&aruco_pattern_image),
-                    debug_overlay_enabled,
-                );
-            })?;
+        let throttle = Arc::new(FrameThrottle::new(max_rate_hz));
+        let image_subscription = if image_transport == "compressed" {
+            ImageSubscription::Compressed(node.create_subscription(
+                image_options,
+                move |msg: CompressedImage| {
+                    if !throttle.admit(&msg.header) {
+                        return;
+                    }
+                    let image = match Self::decode_compressed(&msg) {
+                        Ok(image) => image,
+                        Err(e) => {
+                            log_warn!(LOGGER_NAME, "Failed to decode compressed image: {e}");
+                            return;
+                        }
+                    };
+                    Self::image_callback(
+                        image,
+                        Arc::clone(&detector_state_image),
+                        &detection_publisher_image,
+                        &overlay_publisher_image,
+                        Arc::clone(&aruco_pattern_image),
+                        debug_overlay_enabled,
+                    );
+                },
+            )?)
+        } else {
+            ImageSubscription::Raw(node.create_subscription(
+                image_options,
+                move |msg: ImageMsg| {
+                    if !throttle.admit(&msg.header) {
+                        return;
+                    }
+                    Self::image_callback(
+                        msg,
+                        Arc::clone(&detector_state_image),
+                        &detection_publisher_image,
+                        &overlay_publisher_image,
+                        Arc::clone(&aruco_pattern_image),
+                        debug_overlay_enabled,
+                    );
+                },
+            )?)
+        };
 
         log_info!(
             LOGGER_NAME,
@@ -887,6 +1015,20 @@ impl ArucoLocatorNode {
 
         // Convert OpenCV Mat back to ROS image
         Self::opencv_mat_to_ros_image(&cv_image, original_image)
+    }
+
+    /// Decode a CompressedImage (JPEG or PNG) into a bgr8 Image with the same header.
+    fn decode_compressed(msg: &CompressedImage) -> Result<ImageMsg> {
+        let buffer = opencv::core::Vector::<u8>::from_slice(&msg.data);
+        let mat = opencv::imgcodecs::imdecode(&buffer, opencv::imgcodecs::IMREAD_COLOR)?;
+        if mat.empty() {
+            bail!("format '{}' could not be decoded", msg.format);
+        }
+        let header_only = ImageMsg {
+            header: msg.header.clone(),
+            ..Default::default()
+        };
+        Self::opencv_mat_to_ros_image(&mat, &header_only)
     }
 
     /// Convert OpenCV Mat to ROS Image message

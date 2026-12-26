@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 
-from lctk_launch.config_parser import PipelineConfig
+from lctk_launch.config_parser import PipelineConfig, base_image_topic
 
 SOLVER_MODES = ("continuous", "manual", "assisted", "constellation")
 
@@ -201,7 +201,7 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
             )
     cameras = []
     for locator in pipeline.aruco_locators:
-        image = locator.image_topic
+        image = base_image_topic(locator.image_topic)
         info = (
             f"{image.rsplit('/', 1)[0]}/camera_info" if "/" in image else "camera_info"
         )
@@ -304,6 +304,8 @@ def _aruco_locators(pipeline, settings, log_arguments) -> list[PlanEntry]:
                     "debug_overlay_enabled": settings.debug_mode,
                     "use_best_effort_qos": locator.use_best_effort_qos,
                     "target_config": locator.target_config,
+                    "image_transport": locator.transport,
+                    "max_rate_hz": locator.max_rate_hz,
                 },
                 remappings=(
                     ("image", locator.image_topic),

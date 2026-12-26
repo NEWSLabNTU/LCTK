@@ -9,9 +9,6 @@ data:
   kind: bag
   # Gitignored field capture -- symlink one in; see README.md.
   path: $(session-dir)/bag
-  republish:
-    - from: /sensing/camera/zed/rgb/color/rect/image/compressed
-      to: /sensing/camera/zed/rgb/color/rect/image
 
 devices:
   lidars:
@@ -24,7 +21,10 @@ devices:
       detector_config: $(find-pkg-share lctk_launch)/config/board/solid_600/seyond.json5
   cameras:
     zed:
-      image_topic: /sensing/camera/zed/rgb/color/rect/image
+      # The ZED records CompressedImage only; the locator decodes it itself (#4).
+      image_topic: /sensing/camera/zed/rgb/color/rect/image/compressed
+      transport: compressed
+      max_rate_hz: 10
 
 markers:
   calibration_board:

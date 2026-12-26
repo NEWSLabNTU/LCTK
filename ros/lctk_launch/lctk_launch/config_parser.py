@@ -81,7 +81,7 @@ _LIDAR_DEVICE_KEYS = {
     "profile",
     "angular_resolution_deg",
 }
-_CAMERA_DEVICE_KEYS = {"image_topic", "qos"}
+_CAMERA_DEVICE_KEYS = {"image_topic", "qos", "transport", "max_rate_hz"}
 _MARKER_KEYS = {
     "target_config",
     "detector_config",
@@ -134,6 +134,11 @@ class LidarDevice:
     resolution_deg: tuple[float, float] | None = None
 
 
+def base_image_topic(topic: str) -> str:
+    """The image_transport base of a topic: `<base>/compressed` -> `<base>`."""
+    return topic.removesuffix("/compressed")
+
+
 @dataclass
 class CameraDevice:
     """Camera sensor device configuration."""
@@ -141,6 +146,14 @@ class CameraDevice:
     name: str
     image_topic: str
     qos: str | None = None
+    # "raw" (sensor_msgs/Image) or "compressed" (sensor_msgs/CompressedImage, the
+    # topic being `<base>/compressed`). Cameras on another host should stream
+    # compressed: raw images do not fit through 1 GbE for more than a camera or two.
+    transport: str = "raw"
+    # Process at most this many frames per second of header time; 0 = every frame.
+    # Slow board motion makes 5-10 Hz enough, and decoding is the cost that grows
+    # with the number of cameras.
+    max_rate_hz: float = 0.0
 
 
 @dataclass
@@ -260,6 +273,8 @@ class ArucoLocatorNode:
     # Reliability for this node's sensor subscriptions -- the image and the
     # camera_info derived from it, which share one camera and so one answer.
     use_best_effort_qos: bool = True
+    transport: str = "raw"
+    max_rate_hz: float = 0.0
 
 
 @dataclass
@@ -764,12 +779,35 @@ class CalibrationConfigParser:
         # Parse cameras
         for name, config in devices_config.get("cameras", {}).items():
             reject_unknown_keys(f"devices.cameras.{name}", config, _CAMERA_DEVICE_KEYS)
+            transport = config.get("transport", "raw")
+            if transport not in ("raw", "compressed"):
+                raise ValueError(
+                    f"camera '{name}': transport must be 'raw' or 'compressed', "
+                    f"got {transport!r}"
+                )
+            image_topic = self._device_topic("camera", name, config.get("image_topic"))
+            if transport == "compressed" and not image_topic.endswith("/compressed"):
+                raise ValueError(
+                    f"camera '{name}': transport 'compressed' needs the compressed topic "
+                    f"itself (ending in '/compressed'), got {image_topic!r}"
+                )
+            max_rate_hz = config.get("max_rate_hz", 0.0)
+            if (
+                isinstance(max_rate_hz, bool)
+                or not isinstance(max_rate_hz, (int, float))
+                or not math.isfinite(max_rate_hz)
+                or max_rate_hz < 0
+            ):
+                raise ValueError(
+                    f"camera '{name}': max_rate_hz must be a finite number >= 0 "
+                    f"(0 processes every frame), got {max_rate_hz!r}"
+                )
             self.cameras[name] = CameraDevice(
                 name=name,
-                image_topic=self._device_topic(
-                    "camera", name, config.get("image_topic")
-                ),
+                image_topic=image_topic,
                 qos=self._stated_qos(config, f"camera '{name}'"),
+                transport=transport,
+                max_rate_hz=float(max_rate_hz),
             )
 
     def _parse_markers(self, markers_config: dict) -> None:
@@ -1042,6 +1080,8 @@ class CalibrationConfigParser:
                     aruco_detector_config=aruco_detector_config,
                     output_topic=output_topic,
                     use_best_effort_qos=camera.qos == BEST_EFFORT,
+                    transport=camera.transport,
+                    max_rate_hz=camera.max_rate_hz,
                 )
             )
 
@@ -1095,7 +1135,9 @@ class CalibrationConfigParser:
                 marker_name=marker_name,
                 board_detections_topic=board_topic,
                 aruco_detections_topic=aruco_topic,
-                camera_topic=camera.image_topic,
+                # The solver derives camera_info from this and subscribes a raw
+                # preview on it, so it gets the base topic, not `<base>/compressed`.
+                camera_topic=base_image_topic(camera.image_topic),
                 target_config=marker.target_config,
                 target_identity=marker.target_identity,
                 output_topic=output_topic,
