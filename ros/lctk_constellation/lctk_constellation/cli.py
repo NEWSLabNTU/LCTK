@@ -1,6 +1,7 @@
 """Command line: simulate scenes and solve recorded observations offline.
 
     constellation simulate --out obs.jsonl [--seed N] [--outliers F] [--collinear]
+    constellation render --out DIR --target TARGET.json5 [--seed N] [--offsets JSON]
     constellation solve obs.jsonl [more.jsonl ...] --out DIR [--reference NAME]
                          [--ptp NAME ...] [--held-out FOLDS]
 
@@ -40,6 +41,19 @@ def _simulate(args) -> int:
             )
         )
     print(f"wrote {len(obs)} observations from {len(sensors)} sensors to {args.out}")
+    return 0
+
+
+def _render(args) -> int:
+    from . import sensor_sim
+
+    offsets = json.loads(args.offsets) if args.offsets else {}
+    scene = sim.default_scene(
+        seed=args.seed, offsets=offsets, top_ring_spacing_deg=args.top_ring_spacing_deg
+    )
+    sensor_sim.render(scene, args.target, args.out)
+    print(f"wrote {args.out}/bag, truth.json and session.yaml")
+    print(f"run: just solver_mode=constellation run {Path(args.out).resolve()}")
     return 0
 
 
@@ -112,6 +126,15 @@ def main(argv=None) -> int:
     p.add_argument("--outliers", type=float, default=0.0)
     p.add_argument("--collinear", action="store_true")
     p.set_defaults(func=_simulate)
+    p = sub.add_parser(
+        "render", help="render a scene into a rosbag2 recording with ground truth"
+    )
+    p.add_argument("--out", required=True)
+    p.add_argument("--target", required=True, help="a solid Target Definition (json5)")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--offsets", help='JSON clock offsets, e.g. {"left_camera": -0.04}')
+    p.add_argument("--top-ring-spacing-deg", type=float, default=1.33)
+    p.set_defaults(func=_render)
     p = sub.add_parser("solve", help="solve one or more observation files")
     p.add_argument("inputs", nargs="+")
     p.add_argument("--out", required=True)
