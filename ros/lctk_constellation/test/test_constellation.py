@@ -324,3 +324,25 @@ def test_weak_offsets_are_reported():
     text = export.report_markdown(solution, sensors, None)
     assert "sigma offset" in text
     assert "Weakly observed clock offsets" in text and "`left_camera` (12.0 ms)" in text
+
+
+def test_epoch_stamps_still_constrain_clock_offsets():
+    """#153: recordings stamp in epoch seconds (~1.7e9), where float64 resolves only
+    ~0.24 us. The solver must not lose the offset derivatives to that rounding, and the
+    times it reports must stay in the recording's own clock."""
+    import dataclasses
+
+    sensors, obs, truth = sim.simulate(sim.default_scene(seed=0, offsets=OFFSETS))
+    epoch = 1.7e9
+    shifted = [dataclasses.replace(o, stamp=o.stamp + epoch) for o in obs]
+    solution = solve(sensors, shifted, SolveOptions(reference="top_lidar"))
+    for name, sigma in solution.sigma_offset_s.items():
+        if name == "top_lidar":
+            continue
+        error = solution.offsets[name] - (
+            truth.offsets[name] - truth.offsets["top_lidar"]
+        )
+        assert sigma < export.WEAK_OFFSET_SIGMA_S, (name, sigma)
+        assert abs(error) < 0.01, (name, error)
+    assert min(s.time for s in solution.samples) > epoch
+    assert min(b.time for b in solution.blocks) > epoch

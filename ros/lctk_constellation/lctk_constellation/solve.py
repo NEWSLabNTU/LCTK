@@ -20,6 +20,7 @@ differences.
 
 from __future__ import annotations
 
+import dataclasses
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -572,6 +573,33 @@ def prepare(
 
 
 def solve(
+    sensors: list[Sensor],
+    observations: list[Observation],
+    opts: SolveOptions | None = None,
+    fixed_poses: dict[str, np.ndarray] | None = None,
+) -> Solution:
+    """Calibrate every sensor from board observations (see :func:`_solve_relative`).
+
+    Stamps are moved to a session-relative origin first and moved back in the result.
+    Recorded stamps are epoch seconds (about 1.7e9), where float64 resolves only about
+    0.24 us: the solver's finite-difference step on a clock offset (about 1e-8 s) then
+    rounds away, every offset derivative is zero and only the prior constrains the
+    offsets. Simulated stamps start at 0, which is why only recordings showed it (#153).
+    """
+    if not observations:
+        return _solve_relative(sensors, observations, opts, fixed_poses)
+    origin = float(min(o.stamp for o in observations))
+    shifted = [dataclasses.replace(o, stamp=o.stamp - origin) for o in observations]
+    solution = _solve_relative(sensors, shifted, opts, fixed_poses)
+    for sample in solution.samples:
+        sample.time += origin
+    for block in solution.blocks:
+        block.time += origin
+    solution.stats["time_origin"] = origin
+    return solution
+
+
+def _solve_relative(
     sensors: list[Sensor],
     observations: list[Observation],
     opts: SolveOptions | None = None,
