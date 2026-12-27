@@ -163,7 +163,7 @@ separately and names any sensor (or the reference) that moved between them.
 
 ## Known limits
 
-- Clock offsets for cameras on rendered scenes are less accurate than poses (#153).
+- On a rendered single-board walk, poses come out about 3.5 sigma from truth (#154).
 - On the newtype recordings, the VLP-32C's edges disagree between recordings by about 2° (#152);
   the stability check names it.
 - Phase 3 (retiring the pairwise solvers) waits on a field recording with a curved walk (#149).
