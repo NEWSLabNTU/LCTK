@@ -773,7 +773,8 @@ there, not in the launch file.
 
 **Generated Nodes:**
 - `lidar_board_detector` - One per unique (lidar, marker) pair
-- `aruco_locator_node` - One per camera
+- `aruco_locator_node` - One per camera, or one per (camera, Target Identity) when a camera
+  observes several targets (namespace `calibration/<camera>_<marker>`)
 - `lidar_to_camera_solver` (one per LiDAR-camera pair), selected by `solver_mode`:
   - `continuous` (default) - Auto-solves and publishes from each latest detection pair
   - `manual` - Multi-pose buffered solve with service control
