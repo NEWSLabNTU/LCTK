@@ -1,15 +1,8 @@
-name: solid600-handheld-seyond
+name: golf-left-vlp
 description: >
-  Solid 600 mm target held by hand, Seyond Falcon plus a ZED, walked around an
-  underground car park. The same recordings as solid600-handheld-vlp, read
-  through the Falcon instead of the VLP-32C: both sensors are in every
-  newtype_* bag, so this is the same scene seen by a denser sensor.
-
-  Why it exists: a VLP-32C crosses a 600 mm plate with about four rings, which
-  keeps the LiDAR detection rate low and starves assisted mode of the still,
-  novel placements it selects from. The Falcon samples the same plate far more
-  densely, so more frames survive to the review page. The sync window stays
-  tight because the board moves.
+  2026 golf cart sensor kit: the VLP-32C against the left camera, solid
+  600 mm target, live rig. One of six pairwise sessions whose results are
+  chained into the kit's VLP-32C-to-Falcon transform.
 
 data:
   kind: live

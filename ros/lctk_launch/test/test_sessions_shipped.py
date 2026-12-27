@@ -16,7 +16,14 @@ from lctk_launch.session import MANIFEST_NAME, parse_data
 SESSIONS = Path(__file__).resolve().parents[3] / "sessions"
 
 NAMES = [
+    "2026lab1",
     "constellation-solid600-handheld",
+    "golf-left-seyond",
+    "golf-left-vlp",
+    "golf-right-seyond",
+    "golf-right-vlp",
+    "golf-zed-seyond",
+    "golf-zed-vlp",
     "multi-host-example",
     "sample1",
     "sample2",
