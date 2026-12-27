@@ -130,12 +130,32 @@ This flags stamps in the future, large latency, and clock drift.
 
 Every estimated offset carries a 1-sigma, relative to the reference clock, in
 `solution.json` (`sigma_offset_s`), in `report.md` and on the review page. In simulation the
-error stays within about three sigma on ordinary walks. An offset whose sigma exceeds 5 ms is
+error stays within about three sigma on most walks and five on the worst. An offset whose sigma exceeds 5 ms is
 flagged as weakly observed: vary the board's speed while that sensor sees it, or synchronise
 the sensor with PTP. On a flat, constant-speed walk the sigma can understate the error, so
 treat a small sigma as necessary, not sufficient. Typical simulated accuracy is about 2 ms
 median and under 10 ms worst case. Rigs spread over several hosts
 are covered by `sessions/multi-host-example`.
+
+## Noise model
+
+Each sensor is weighted by its own noise, measured from its residuals after a first solve;
+the solve then runs again with it. A LiDAR's board centre noise is split into across its
+scan rings, along them and in depth, and its normal's tilt into across and along the rings:
+a sparse spinning LiDAR is wrong mostly across its rings, a dense one hardly at all. A
+camera's corner noise is measured in pixels. The sigmas also allow for errors that persist:
+each sensor's residuals are checked for how long they stay correlated, and that many samples
+count as one. `report.md` lists all of it under "Measured noise", and `solution.json` under
+`noise`.
+
+A bias that stays constant over a whole session does not show in the residuals, because the
+extrinsic absorbs it. A sparse LiDAR on a straight walk is the usual case: its ring bias
+barely changes, so its sigma comes out too small. Curve the walk and vary the distance.
+
+`SolveOptions.lidar_noise` selects the weighting: `estimated` (the default, above),
+`detector` (the covariance `lidar_board_detector` reports; its ICP covariance has no edge
+term, so for a solid plate it calls the in-plane centre unconstrained and the edges' evidence
+is lost) or `isotropic` (`sigma_centre` and `sigma_normal` for every LiDAR).
 
 ## Offline
 
@@ -163,7 +183,7 @@ separately and names any sensor (or the reference) that moved between them.
 
 ## Known limits
 
-- On a rendered single-board walk, poses come out about 3.5 sigma from truth (#154).
-- On the newtype recordings, the VLP-32C's edges disagree between recordings by about 2° (#152);
-  the stability check names it.
+- On the newtype recordings, newtype_1's VLP-32C edges still disagree with newtype_2 and the
+  combined solve by about 2°, several sigma: both are near-straight walks, so the VLP's ring
+  bias is absorbed by its extrinsic (see Noise model). The stability check names it.
 - Phase 3 (retiring the pairwise solvers) waits on a field recording with a curved walk (#149).

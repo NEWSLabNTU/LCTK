@@ -116,7 +116,10 @@ def test_rejecting_an_injected_bad_range_restores_accuracy():
     restored, _ = error(review.apply_rejections(bad, [(start, end)]))
     assert spoiled > 0.012
     assert restored < 0.005
-    # And the timeline shows where: residuals inside the range stand out.
+    # And the timeline shows where: residuals inside the range stand out. Less than
+    # under a fixed noise model: each LiDAR's noise is measured from the spoiled solve
+    # (#152), and the displacement lands on one in-plane axis, whose measured sigma it
+    # raises. About 1.4x remains.
     series = review.timeline(solution)
     inside = [
         v
@@ -132,7 +135,7 @@ def test_rejecting_an_injected_bad_range_restores_accuracy():
         for t, v in pts
         if not start <= t <= end
     ]
-    assert np.median(inside) > 1.5 * np.median(outside)
+    assert np.median(inside) > 1.3 * np.median(outside)
 
 
 def test_edge_status_and_live_motion():

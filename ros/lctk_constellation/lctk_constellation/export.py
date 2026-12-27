@@ -44,6 +44,7 @@ def solution_dict(
         "sigma_offset_s": solution.sigma_offset_s,
         "samples": len(solution.samples),
         "rejected_blocks": solution.rejected_blocks,
+        "noise": (solution.stats or {}).get("noise"),
         "quality": None if report is None else report.as_dict(),
     }
 
@@ -177,6 +178,45 @@ def _weak_offset_lines(solution: Solution, by_name: dict) -> list[str]:
     ]
 
 
+def _noise_lines(solution: Solution) -> list[str]:
+    """The noise each sensor was weighted by, as measured from its residuals (#152)."""
+    noise = solution.stats.get("noise") if solution.stats else None
+    if not noise or not (noise.get("lidar") or noise.get("pixel")):
+        return []
+    inflation = noise.get("inflation", {})
+    lines = [
+        "",
+        "## Measured noise",
+        "",
+        "| sensor | centre across rings | along rings | depth | normal tilt across / along | correlation inflation |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, n in sorted(noise.get("lidar", {}).items()):
+        lines.append(
+            f"| {name} | {n['across_m'] * 1000:.1f} mm | {n['along_m'] * 1000:.1f} mm "
+            f"| {n['depth_m'] * 1000:.1f} mm "
+            f"| {np.degrees(n['tilt_across']):.2f} / {np.degrees(n['tilt_along']):.2f} deg "
+            f"| {inflation.get(name, float('nan')):.1f} |"
+        )
+    for name, px in sorted(noise.get("pixel", {}).items()):
+        lines.append(
+            f"| {name} | {px:.2f} px (corners) | | | | {inflation.get(name, float('nan')):.1f} |"
+        )
+    lines += [
+        "",
+        (
+            "Each sensor's noise is measured from its own residuals after a first solve, "
+            "then the solve is repeated with it. In-plane centre noise is quoted at the "
+            "sensor's median range and scales with range. Correlation inflation is how "
+            "many samples count as one independent one, from how long residuals persist; "
+            "the sigmas above already include it. A bias that stays constant over the "
+            "whole session (a sparse LiDAR on a straight walk) is absorbed by the "
+            "extrinsic and does not show here: vary the walk."
+        ),
+    ]
+    return lines
+
+
 def _identity_lines(solution: Solution) -> list[str]:
     """One line on board identity, when several targets were claimed."""
     ident = solution.stats.get("identity") if solution.stats else None
@@ -237,6 +277,7 @@ def report_markdown(
             "trades against (mostly translation along the walk)."
         ),
         *_weak_offset_lines(solution, by_name),
+        *_noise_lines(solution),
     ]
     if report is not None:
         lines += [
