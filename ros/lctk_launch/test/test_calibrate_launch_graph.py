@@ -282,6 +282,7 @@ class _LaunchContext:
             "log_level": "info",
             "mode": "offline",
             "solver_mode": "continuous",
+            "default_solver_mode": "continuous",
             "enable_overlay": "false",
             "enable_judge": "false",
         }

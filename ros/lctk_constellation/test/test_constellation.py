@@ -387,3 +387,87 @@ def test_epoch_stamps_still_constrain_clock_offsets():
         assert abs(error) < 0.01, (name, error)
     assert min(s.time for s in solution.samples) > epoch
     assert min(b.time for b in solution.blocks) > epoch
+
+
+def _run(final: bool, **extra) -> dict:
+    record = export.run_record(
+        export.run_provenance(
+            {"manifest": "/rig/session.yaml", "data": "bag /rig/bag"}
+        ),
+        final=final,
+        observations=123,
+        rejected_spans=[],
+        sensors_without_data=[],
+        options=SolveOptions(),
+    )
+    record.update(extra)
+    return record
+
+
+def test_a_result_records_where_it_came_from(solved, tmp_path):
+    """#160: session, data, time, version and options travel with the result."""
+    sensors, _, _, solution = solved
+    paths = export.write_all(
+        tmp_path, solution, sensors, quality.report(solution), run=_run(True)
+    )
+    data = json.loads(paths["solution"].read_text())
+    assert data["run"]["session"]["manifest"] == "/rig/session.yaml"
+    assert data["run"]["final"] is True
+    assert data["run"]["options"]["lidar_noise"] == "estimated"
+    text = paths["report"].read_text()
+    assert "## Run" in text and "bag /rig/bag" in text and "result: final" in text
+
+
+def test_a_periodic_result_is_marked_provisional(solved, tmp_path):
+    """#155: a result the final solve has not replaced says so."""
+    sensors, _, _, solution = solved
+    paths = export.write_all(
+        tmp_path, solution, sensors, quality.report(solution), run=_run(False)
+    )
+    data = json.loads(paths["solution"].read_text())
+    assert data["verdict"]["level"] != "usable"
+    assert any("provisional" in r for r in data["verdict"]["reasons"])
+    assert "provisional" in paths["report"].read_text().split("## Sensors")[0]
+
+
+def test_the_verdict_leads_the_report_and_blocks_on_missing_sensors(solved, tmp_path):
+    """#164: one line at the top says whether the result can be used."""
+    sensors, _, _, solution = solved
+    rep = quality.report(solution)
+    paths = export.write_all(
+        tmp_path, solution, sensors, rep, run=_run(True, sensors_without_data=["zed"])
+    )
+    head = paths["report"].read_text().split("## Sensors")[0]
+    assert "**Verdict: not usable.**" in head and "zed" in head
+    v = export.verdict(solution, rep, sensors, _run(True))
+    assert v.level in ("usable", "usable with warnings")
+    assert all("provisional" not in r for r in v.reasons)
+
+
+def test_a_sensor_that_moved_makes_the_result_unusable(solved):
+    sensors, _, _, solution = solved
+    rep = quality.report(solution)
+    rep.stability = quality.Stability({"x": 2.0}, {"x": 0.1}, ["x"])
+    assert export.verdict(solution, rep, sensors, _run(True)).level == "not usable"
+
+
+def test_a_new_run_moves_the_previous_result_aside(solved, tmp_path):
+    """#160: a finished result is never overwritten by the next run."""
+    sensors, _, _, solution = solved
+    assert export.archive_previous(tmp_path) is None
+    export.write_all(
+        tmp_path, solution, sensors, quality.report(solution), run=_run(True)
+    )
+    (tmp_path / "observations.jsonl").write_text("{}\n")
+    moved = export.archive_previous(tmp_path)
+    assert moved is not None and moved.parent == tmp_path / "previous"
+    assert (moved / "solution.json").is_file() and (
+        moved / "observations.jsonl"
+    ).is_file()
+    assert not (tmp_path / "solution.json").exists()
+    # A second archive of the same instant does not collide with the first.
+    export.write_all(
+        tmp_path, solution, sensors, quality.report(solution), run=_run(True)
+    )
+    again = export.archive_previous(tmp_path)
+    assert again != moved and (again / "solution.json").is_file()

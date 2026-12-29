@@ -7,7 +7,11 @@ unless an anchor frame is given). Autoware export lives in ``lctk_autoware_expor
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import shutil
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import numpy as np
@@ -22,11 +26,143 @@ def frame_of(sensor: Sensor) -> str:
     return sensor.frame_id or sensor.name
 
 
+# Every file `write_all` produces, so a previous run's result can be moved aside whole.
+OUTPUT_FILES = (
+    "solution.json",
+    "transforms.yaml",
+    "static_transforms.launch.py",
+    "sensors.urdf.xacro.snippet",
+    "report.md",
+    "observations.jsonl",
+)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def run_provenance(session: dict | None) -> dict:
+    """What a live run is: its session and data source, when it started, which LCTK."""
+    try:
+        lctk = version("lctk_constellation")
+    except PackageNotFoundError:
+        lctk = "unknown (lctk_constellation is not installed as a package)"
+    return {"session": session or {}, "started": _now(), "lctk_constellation": lctk}
+
+
+def run_record(
+    provenance: dict,
+    *,
+    final: bool,
+    observations: int,
+    rejected_spans: list,
+    sensors_without_data: list[str],
+    options,
+) -> dict:
+    """The provenance of one written result (#160), and whether it is the final one (#155)."""
+    return {
+        **provenance,
+        "solved": _now(),
+        "final": final,
+        "observations": observations,
+        "rejected_spans": [list(span) for span in rejected_spans],
+        "sensors_without_data": sensors_without_data,
+        "options": dataclasses.asdict(options),
+    }
+
+
+def archive_previous(out_dir: str | Path) -> Path | None:
+    """Move an earlier run's result into ``previous/<when>/``, so a new run never overwrites it.
+
+    The latest result stays at the fixed path documented for it; earlier ones are kept
+    beside it, named by when they were solved.
+    """
+    out = Path(out_dir)
+    if not (out / "solution.json").is_file():
+        return None
+    data = json.loads((out / "solution.json").read_text())
+    when = (data.get("run") or {}).get("solved") or datetime.fromtimestamp(
+        (out / "solution.json").stat().st_mtime, timezone.utc
+    ).isoformat(timespec="seconds")
+    stamp = when.replace(":", "-").replace("+00-00", "Z")
+    target = out / "previous" / stamp
+    suffix = 1
+    while target.exists():
+        suffix += 1
+        target = out / "previous" / f"{stamp}-{suffix}"
+    target.mkdir(parents=True)
+    for name in OUTPUT_FILES:
+        if (out / name).exists():
+            shutil.move(str(out / name), str(target / name))
+    return target
+
+
+@dataclasses.dataclass
+class Verdict:
+    """Whether a result is usable, and why not (#164)."""
+
+    level: str  # "usable", "usable with warnings" or "not usable"
+    reasons: list[str]
+
+
+# A sensor whose residuals sit this many sigma above its noise fits badly.
+POOR_FIT_RMS = 3.0
+
+
+def verdict(
+    solution: Solution,
+    report: Report | None,
+    sensors: list[Sensor],
+    run: dict | None = None,
+) -> Verdict:
+    """Combine every check the report holds into one verdict with its reasons."""
+    by_name = {s.name: s for s in sensors}
+    blocking: list[str] = []
+    warnings: list[str] = []
+    if run is not None and run.get("sensors_without_data"):
+        blocking.append(
+            "not calibrated, no usable observations: "
+            + ", ".join(run["sensors_without_data"])
+        )
+    if run is not None and not run.get("final", True):
+        warnings.append(
+            "provisional: a periodic solve. The final one runs when observations stop "
+            "arriving, or when the run is stopped"
+        )
+    if report is not None:
+        st = report.stability
+        if st is not None and st.moved:
+            blocking.append(
+                "moved between the two halves of the session: " + ", ".join(st.moved)
+            )
+        elif st is not None and st.note:
+            warnings.append(f"stability {st.note}")
+        elif st is None and run is not None and run.get("final"):
+            warnings.append("stability not checked")
+        for e in report.edges:
+            if e.degenerate:
+                warnings.append(f"edge {e.a} - {e.b}: {'; '.join(e.degenerate)}")
+        for name, rms in sorted(report.sensor_rms.items()):
+            if rms > POOR_FIT_RMS:
+                warnings.append(
+                    f"{name} fits {rms:.1f} times worse than its measured noise"
+                )
+    for name, sigma in sorted(weak_offsets(solution, by_name).items()):
+        warnings.append(
+            f"{name} clock offset weakly observed (sigma {sigma * 1000:.1f} ms)"
+        )
+    level = (
+        "not usable" if blocking else "usable with warnings" if warnings else "usable"
+    )
+    return Verdict(level, blocking + warnings)
+
+
 def solution_dict(
     solution: Solution,
     sensors: list[Sensor],
     report: Report | None = None,
     parent_frame: str | None = None,
+    run: dict | None = None,
 ) -> dict:
     by_name = {s.name: s for s in sensors}
     parent = parent_frame or frame_of(by_name[solution.reference])
@@ -46,6 +182,8 @@ def solution_dict(
         "rejected_blocks": solution.rejected_blocks,
         "noise": (solution.stats or {}).get("noise"),
         "quality": None if report is None else report.as_dict(),
+        "verdict": dataclasses.asdict(verdict(solution, report, sensors, run)),
+        "run": run,
     }
 
 
@@ -78,12 +216,17 @@ def write_all(
     sensors: list[Sensor],
     report: Report | None = None,
     parent_frame: str | None = None,
+    run: dict | None = None,
 ) -> dict[str, Path]:
-    """Write every export format into ``out_dir``; returns the written paths."""
+    """Write every export format into ``out_dir``; returns the written paths.
+
+    ``run`` is the provenance of a live run (see ``run_record``); an offline solve
+    passes its own.
+    """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = {}
-    data = solution_dict(solution, sensors, report, parent_frame)
+    data = solution_dict(solution, sensors, report, parent_frame, run)
     paths["solution"] = out / "solution.json"
     paths["solution"].write_text(json.dumps(data, indent=2))
 
@@ -143,7 +286,7 @@ def write_all(
     paths["urdf"] = out / "sensors.urdf.xacro.snippet"
     paths["urdf"].write_text("\n".join(urdf) + "\n")
     paths["report"] = out / "report.md"
-    paths["report"].write_text(report_markdown(solution, sensors, report))
+    paths["report"].write_text(report_markdown(solution, sensors, report, run))
     return paths
 
 
@@ -234,13 +377,54 @@ def _identity_lines(solution: Solution) -> list[str]:
     return ["", line]
 
 
+def _verdict_lines(v: Verdict) -> list[str]:
+    lines = ["", f"**Verdict: {v.level}.**"]
+    if v.reasons:
+        lines.append("")
+        lines += [f"- {r}" for r in v.reasons]
+    return lines
+
+
+def _run_lines(run: dict | None) -> list[str]:
+    if not run:
+        return []
+    session = run.get("session") or {}
+    lines = ["", "## Run", ""]
+    if session.get("manifest"):
+        lines.append(f"- session: `{session['manifest']}`")
+    if session.get("data"):
+        lines.append(f"- data: {session['data']}")
+    if session.get("solver_input"):
+        lines.append(f"- input: {session['solver_input']}")
+    for key, label in (
+        ("started", "started"),
+        ("solved", "solved"),
+        ("lctk_constellation", "lctk_constellation"),
+    ):
+        if run.get(key):
+            lines.append(f"- {label}: {run[key]}")
+    lines.append(
+        f"- result: {'final' if run.get('final') else 'provisional (periodic solve)'}, "
+        f"over {run.get('observations', '?')} observations"
+    )
+    if run.get("rejected_spans"):
+        spans = ", ".join(f"{a:.1f}-{b:.1f}" for a, b in run["rejected_spans"])
+        lines.append(f"- rejected on the review page: {spans}")
+    lines.append("- solve options: in `solution.json` under `run.options`")
+    return lines
+
+
 def report_markdown(
-    solution: Solution, sensors: list[Sensor], report: Report | None
+    solution: Solution,
+    sensors: list[Sensor],
+    report: Report | None,
+    run: dict | None = None,
 ) -> str:
-    """A readable account of the solve: poses, offsets, uncertainty, coverage, checks."""
+    """A readable account of the solve: verdict, poses, offsets, uncertainty, checks, run."""
     by_name = {s.name: s for s in sensors}
     lines = [
         "# Constellation calibration report",
+        *_verdict_lines(verdict(solution, report, sensors, run)),
         "",
         (
             f"Reference: `{solution.reference}` ({frame_of(by_name[solution.reference])}). "
@@ -325,6 +509,7 @@ def report_markdown(
         if report.held_out_rms:
             lines += ["", "## Held-out residual RMS", ""]
             lines += [f"- {n}: {v:.2f}" for n, v in sorted(report.held_out_rms.items())]
+    lines += _run_lines(run)
     return "\n".join(lines) + "\n"
 
 

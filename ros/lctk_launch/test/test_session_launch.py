@@ -161,7 +161,8 @@ FORWARDED_DEFAULTS = {
     "debug_mode": "false",
     "log_level": "info",
     "enable_rviz": "true",
-    "solver_mode": "continuous",
+    "solver_mode": "",
+    "default_solver_mode": "continuous",
     "enable_overlay": "false",
     "enable_judge": "false",
     "rviz_config": "",
@@ -179,6 +180,7 @@ def test_session_launch_declares_session_and_the_calibrate_arguments():
     assert "session" in names
     for expected in (
         "solver_mode",
+        "default_solver_mode",
         "enable_rviz",
         "enable_overlay",
         "log_level",

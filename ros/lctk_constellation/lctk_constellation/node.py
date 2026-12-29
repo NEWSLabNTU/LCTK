@@ -166,8 +166,22 @@ class ConstellationSolver(Node):
         self.reference = graph.get("reference")
         self.output_dir = Path(graph.get("output_dir") or "constellation_out")
         self.min_observations = int(graph.get("min_observations", 50))
+        self.solve_period_s = float(graph.get("solve_period_s", 10.0))
+        self.final_after_idle_s = float(graph.get("final_after_idle_s", 10.0))
         self.markers = board_points_by_marker(graph.get("boards", {}))
+        self.provenance = export.run_provenance(graph.get("session"))
+        previous = export.archive_previous(self.output_dir)
+        if previous is not None:
+            self.get_logger().info(f"previous result moved to {previous}")
         self.lock = threading.Lock()
+        # What the solves have covered, as (observations, rejection edits): the
+        # periodic loop skips a solve that would see nothing new, and the final
+        # solve runs once per version, when observations stop arriving (#155, #156).
+        self.rejection_edits = 0
+        self.solved_version: tuple[int, int] | None = None
+        self.final_version: tuple[int, int] | None = None
+        self.last_arrival: float | None = None
+        self.last_solve_start = float("-inf")
         self.observations: list = []
         self.frames: dict[str, str] = {}
         self.camera_info: dict[str, CameraInfo] = {}
@@ -244,9 +258,9 @@ class ConstellationSolver(Node):
                 )
         self.status_pub = self.create_publisher(String, "~/status", latched)
         self.tf = StaticTransformBroadcaster(self)
-        self.timer = self.create_timer(
-            float(graph.get("solve_period_s", 10.0)), self._maybe_solve
-        )
+        # A one-second tick decides between a periodic solve, the final one and
+        # nothing; the solve period itself is enforced in `_tick`.
+        self.timer = self.create_timer(1.0, self._tick)
         self.review = None
         review_cfg = graph.get("review") or {}
         if review_cfg.get("port"):
@@ -283,6 +297,7 @@ class ConstellationSolver(Node):
                 with self.lock:
                     self.frames.setdefault(name, msg.header.frame_id)
                     self.observations.append(obs)
+                    self.last_arrival = time.monotonic()
 
         return callback
 
@@ -293,6 +308,7 @@ class ConstellationSolver(Node):
                 with self.lock:
                     self.frames.setdefault(name, msg.header.frame_id)
                     self.observations.extend(obs)
+                    self.last_arrival = time.monotonic()
 
         return callback
 
@@ -330,10 +346,47 @@ class ConstellationSolver(Node):
         present = {s.name for s in sensors}
         return sorted(n for n in self.kinds if n not in present)
 
-    def _maybe_solve(self):
+    def _version(self) -> tuple[int, int]:
+        """What a solve started now would cover. Call with the lock held."""
+        return (len(self.observations), self.rejection_edits)
+
+    def idle(self) -> bool:
+        """Whether observations have stopped arriving, so a solve now is the final one."""
+        with self.lock:
+            return (
+                self.last_arrival is not None
+                and time.monotonic() - self.last_arrival >= self.final_after_idle_s
+            )
+
+    def _tick(self):
+        """Once a second: a periodic solve, the final solve, or nothing.
+
+        The final solve runs once observations have stopped arriving for
+        ``final_after_idle_s`` (a recording ended, or the board left every
+        sensor's view): it covers everything seen, adds the stability check, and
+        says the result is final. Nothing is re-solved until new observations or a
+        rejection change what a solve would see.
+        """
+        now = time.monotonic()
+        with self.lock:
+            if self.solving or self.last_arrival is None:
+                return
+            version = self._version()
+            if version == self.final_version:
+                return
+            idle = now - self.last_arrival >= self.final_after_idle_s
+            if not idle and (
+                version == self.solved_version
+                or now - self.last_solve_start < self.solve_period_s
+            ):
+                return
+        self._maybe_solve(final=idle)
+
+    def _maybe_solve(self, final: bool = False):
         with self.lock:
             if self.solving:
                 return
+            version = self._version()
             sensors = self._sensors()
             missing = self._missing(sensors)
             # Wait for the configured reference: solving against a stand-in would move
@@ -350,17 +403,35 @@ class ConstellationSolver(Node):
                         "sensors_without_data": missing,
                     }
                 )
+                if final:
+                    self.final_version = version
+                    self.get_logger().warn(
+                        f"observations stopped arriving with too little to solve: "
+                        f"{len(self.observations)} observations "
+                        f"(at least {self.min_observations} needed), sensors without "
+                        f"data: {missing or 'none'}"
+                    )
                 return
             names = {s.name for s in sensors}
             snapshot = apply_rejections(
                 [o for o in self.observations if o.sensor in names], self.rejected
             )
             self.solving = True
+            self.last_solve_start = time.monotonic()
         threading.Thread(
-            target=self._solve, args=(sensors, snapshot), daemon=True
+            target=self._solve,
+            args=(sensors, snapshot, final, version, missing),
+            daemon=True,
         ).start()
 
-    def _solve(self, sensors, snapshot, final: bool = False):
+    def _solve(
+        self,
+        sensors,
+        snapshot,
+        final: bool = False,
+        version: tuple[int, int] | None = None,
+        missing: list[str] | None = None,
+    ):
         started = time.monotonic()
         try:
             opts = SolveOptions(reference=self.reference or None)
@@ -379,17 +450,33 @@ class ConstellationSolver(Node):
                     rep.stability = quality.stability(sensors, snapshot, opts)
                 except ValueError as exc:
                     self.get_logger().warn(f"stability check skipped: {exc}")
+            run = export.run_record(
+                self.provenance,
+                final=final,
+                observations=len(snapshot),
+                rejected_spans=list(self.rejected),
+                sensors_without_data=missing or [],
+                options=opts,
+            )
             staging = self.output_dir / ".staging"
-            for path in export.write_all(staging, solution, sensors, rep).values():
+            for path in export.write_all(
+                staging, solution, sensors, rep, run=run
+            ).values():
                 os.replace(path, self.output_dir / path.name)
             self._publish_tf(solution, sensors)
             with self.lock:
                 self.last_solution = solution
                 self.last_report = rep
                 self.solve_id = (self.solve_id or 0) + 1
+                self.solved_version = version
+                if final:
+                    self.final_version = version
+            verdict = export.verdict(solution, rep, sensors, run)
             self._status(
                 {
-                    "state": "solved",
+                    "state": "final" if final else "solved",
+                    "verdict": verdict.level,
+                    "verdict_reasons": verdict.reasons,
                     "observations": len(snapshot),
                     "samples": len(solution.samples),
                     "seconds": round(time.monotonic() - started, 2),
@@ -410,12 +497,27 @@ class ConstellationSolver(Node):
                     ],
                 }
             )
+            if final:
+                self.get_logger().info(
+                    f"FINAL result ({verdict.level}) over {len(snapshot)} observations, "
+                    f"{len(solution.samples)} samples, written to {self.output_dir}. "
+                    "Stop the run now (Ctrl+C), or keep moving the board to refine it."
+                )
+                for reason in verdict.reasons:
+                    self.get_logger().info(f"  - {reason}")
         except ValueError as exc:
             # A graph that cannot be solved yet (missing overlap, too few samples) is a
             # state to report, not a crash: the operator keeps moving the board.
+            with self.lock:
+                if final:
+                    self.final_version = version
             self._status(
                 {"state": "waiting", "observations": len(snapshot), "reason": str(exc)}
             )
+            if final:
+                self.get_logger().error(
+                    f"final solve over {len(snapshot)} observations failed: {exc}"
+                )
         finally:
             with self.lock:
                 self.solving = False
@@ -460,7 +562,12 @@ class ConstellationSolver(Node):
             )
 
     def final_solve(self):
-        """One last solve on everything seen, after any periodic solve has finished."""
+        """The final solve on shutdown, unless the idle-time one already covers everything.
+
+        A run that ends while observations are still arriving (a live rig stopped
+        mid-walk) has no final result yet; this makes one. `node_plan` gives the node
+        a shutdown budget long enough for it (#155).
+        """
         self.timer.cancel()
         while True:
             with self.lock:
@@ -469,13 +576,25 @@ class ConstellationSolver(Node):
                     break
             time.sleep(0.1)
         with self.lock:
+            version = self._version()
+            if version == self.final_version:
+                self.solving = False
+                self.get_logger().info(
+                    f"final result already written to {self.output_dir}"
+                )
+                return
             sensors = self._sensors()
+            missing = self._missing(sensors)
             names = {s.name for s in sensors}
             snapshot = apply_rejections(
                 [o for o in self.observations if o.sensor in names], self.rejected
             )
         if len(snapshot) >= self.min_observations and len(sensors) >= 2:
-            self._solve(sensors, snapshot, final=True)
+            self.get_logger().info(
+                f"shutting down: final solve over {len(snapshot)} observations; "
+                "this takes about as long as the last solve, wait for it"
+            )
+            self._solve(sensors, snapshot, True, version, missing)
         else:
             with self.lock:
                 self.solving = False
@@ -543,7 +662,8 @@ class NodeReview:
     def reject(self, start: float, end: float) -> None:
         with self.node.lock:
             self.node.rejected.append((start, end))
-        self.node._maybe_solve()
+            self.node.rejection_edits += 1
+        self.node._maybe_solve(final=self.node.idle())
 
     def restore(self, index: int | None) -> None:
         with self.node.lock:
@@ -551,7 +671,8 @@ class NodeReview:
                 self.node.rejected.clear()
             else:
                 self.node.rejected.pop(index)
-        self.node._maybe_solve()
+            self.node.rejection_edits += 1
+        self.node._maybe_solve(final=self.node.idle())
 
     def _points(self, msg) -> np.ndarray:
         from sensor_msgs_py import point_cloud2

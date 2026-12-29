@@ -5,6 +5,9 @@ description: >
   and a camera. Cameras stream compressed. Solved jointly with Constellation.
   See README.md for the network, DDS and clock setup each host needs.
 
+# A Constellation session: `just run` uses this unless solver_mode= says otherwise.
+solver_mode: constellation
+
 data:
   kind: live
 

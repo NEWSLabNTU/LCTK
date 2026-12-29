@@ -22,9 +22,18 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 
-from lctk_launch.config_parser import PipelineConfig, base_image_topic
+from lctk_launch.config_parser import (
+    SOLVER_MODES,
+    ConstellationSettings,
+    PipelineConfig,
+    base_image_topic,
+)
 
-SOLVER_MODES = ("continuous", "manual", "assisted", "constellation")
+# How long the Constellation solver may take to stop after SIGINT before it is sent
+# SIGTERM. Its final solve runs on shutdown and takes as long as any other solve over
+# the whole recording, about a minute and a half here; launch's default of five
+# seconds killed it every time (#155).
+CONSTELLATION_SHUTDOWN_S = 180.0
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,8 @@ class NodeSpec:
     parameters: dict = field(default_factory=dict)
     remappings: tuple[tuple[str, str], ...] = ()
     arguments: tuple[str, ...] = ()
+    # Seconds between SIGINT and SIGTERM on shutdown; `None` keeps launch's default.
+    sigterm_timeout: float | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +97,14 @@ class RunSettings:
 
 
 PlanEntry = Message | NodeSpec | JudgeInclude
+
+
+def resolve_solver_mode(command_line: str, session: str | None, fallback: str) -> str:
+    """The solver mode a run uses: the command line, else the session, else ``fallback``.
+
+    An empty command-line value means the operator did not choose one (#159).
+    """
+    return command_line or session or fallback
 
 
 def _identity_topic_for_detection(detection_topic: str) -> str:
@@ -151,6 +170,18 @@ def build_node_plan(pipeline: PipelineConfig, settings: RunSettings) -> list[Pla
         )
     )
 
+    if (
+        settings.solver_mode != "constellation"
+        and pipeline.constellation != ConstellationSettings()
+    ):
+        entries.append(
+            Message(
+                f"WARNING: this session has a 'constellation:' section, but solver_mode is "
+                f"{settings.solver_mode!r}, so it is ignored. Run with "
+                "solver_mode=constellation, or state `solver_mode: constellation` in "
+                "the session."
+            )
+        )
     entries += _board_detectors(pipeline, settings, log_arguments)
     entries += _aruco_locators(pipeline, settings, log_arguments)
     if settings.solver_mode == "constellation":
@@ -228,6 +259,8 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
         "output_dir": settings.output_dir or "constellation_out",
         "solve_period_s": settings.solve_period_s,
         "min_observations": settings.min_observations,
+        "final_after_idle_s": settings.final_after_idle_s,
+        "session": _session_provenance(pipeline),
         "review": {"host": settings.review_bind_host, "port": settings.review_port},
         "boards": {
             name: path
@@ -236,6 +269,20 @@ def constellation_graph(pipeline: PipelineConfig) -> dict:
         "lidars": [{"name": n, "detections": d} for n, d in sorted(lidars.items())],
         "cameras": [cameras[name] for name in sorted(cameras)],
     }
+
+
+def _session_provenance(pipeline: PipelineConfig) -> dict:
+    """Which session and data a result came from, for its report (#160)."""
+    data = pipeline.data
+    if data is None:
+        source = "not stated (a plain calibration config)"
+    elif data.kind == "bag":
+        source = f"bag {data.path}"
+    elif data.kind == "pcap_avi":
+        source = f"pcap_avi {data.directory}"
+    else:
+        source = data.kind
+    return {"manifest": pipeline.manifest_path, "data": source}
 
 
 def _constellation_solver(pipeline, log_arguments) -> list[PlanEntry]:
@@ -252,6 +299,7 @@ def _constellation_solver(pipeline, log_arguments) -> list[PlanEntry]:
             namespace="calibration",
             parameters={"graph_json": json.dumps(graph)},
             arguments=log_arguments,
+            sigterm_timeout=CONSTELLATION_SHUTDOWN_S,
         ),
     ]
 

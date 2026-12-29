@@ -14,7 +14,7 @@ front host  (Falcon, 1 camera)    ─┼─ 1 GbE ─→  LCTK machine (detector
 Run it with:
 
 ```bash
-just solver_mode=constellation run multi-host-example
+just run multi-host-example
 ```
 
 ## 1. One ROS 2 graph

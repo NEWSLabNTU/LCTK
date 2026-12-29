@@ -5,6 +5,9 @@ description: >
   graph. The board is walked around an underground car park, so moving-board
   timing and clock offsets are exercised, not only still placements.
 
+# A Constellation session: `just run` uses this unless solver_mode= says otherwise.
+solver_mode: constellation
+
 data:
   kind: bag
   # Gitignored field capture -- symlink one in; see README.md.

@@ -33,8 +33,16 @@ _FORWARDED = (
     ("enable_rviz", "true", "Launch RViz alongside the pipeline"),
     (
         "solver_mode",
+        "",
+        (
+            "'continuous', 'manual', 'assisted' or 'constellation'; empty uses the "
+            "session's `solver_mode:`, else default_solver_mode"
+        ),
+    ),
+    (
+        "default_solver_mode",
         "continuous",
-        "'continuous', 'manual', 'assisted' or 'constellation'",
+        "the solver mode when neither solver_mode nor the session states one",
     ),
     ("enable_overlay", "false", "Launch pointcloud_image_overlay"),
     ("enable_judge", "false", "Launch the calibration quality judge"),

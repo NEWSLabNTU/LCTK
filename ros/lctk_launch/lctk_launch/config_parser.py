@@ -63,6 +63,7 @@ VALID_SYNC_DROP_POLICIES = ("reject_new", "drop_oldest")
 _TOP_LEVEL_KEYS = {
     "name",
     "description",
+    "solver_mode",
     "qos",
     "data",
     "devices",
@@ -73,6 +74,10 @@ _TOP_LEVEL_KEYS = {
     "reference_frame",
 }
 _DEVICES_KEYS = {"lidars", "cameras"}
+
+# Every solver policy a run can use. A session may state one as `solver_mode:`;
+# the command line overrides it (#159).
+SOLVER_MODES = ("continuous", "manual", "assisted", "constellation")
 _LIDAR_DEVICE_KEYS = {
     "pointcloud_topic",
     "detector_config",
@@ -246,6 +251,9 @@ class ConstellationSettings:
     output_dir: str = ""
     solve_period_s: float = 10.0
     min_observations: int = 50
+    # Once no observation has arrived for this long (a recording ended, the board
+    # left every view), the solver runs its final solve and says so (#156).
+    final_after_idle_s: float = 10.0
     # Review page (phase 4). 0 turns it off. Unauthenticated: it binds 127.0.0.1
     # unless review_bind_host says otherwise.
     review_port: int = 8090
@@ -353,6 +361,10 @@ class PipelineConfig:
     # data comes from, so LCTK starts nothing and every device states its topic,
     # exactly as before sessions existed.
     data: DataSource | None = None
+    # The manifest this was parsed from, recorded in a result's provenance.
+    manifest_path: str | None = None
+    # Optional top-level `solver_mode:`; `None` means the session states none.
+    solver_mode: str | None = None
 
 
 class CalibrationConfigParser:
@@ -393,6 +405,12 @@ class CalibrationConfigParser:
                 "a manifest is a mapping of sections."
             )
         reject_unknown_keys("the manifest", raw_config, _TOP_LEVEL_KEYS)
+        self._solver_mode = raw_config.get("solver_mode")
+        if self._solver_mode is not None and self._solver_mode not in SOLVER_MODES:
+            raise ValueError(
+                f"solver_mode {self._solver_mode!r} is not one of "
+                f"{', '.join(SOLVER_MODES)}"
+            )
 
         # Read `data:` before the devices, because it decides how a device's
         # topic is obtained: derived under `pcap_avi`, stated under `bag`/`live`.
@@ -566,6 +584,8 @@ class CalibrationConfigParser:
             )
         if float(resolved.get("solve_period_s", 10.0)) <= 0:
             raise ValueError("constellation.solve_period_s must be > 0")
+        if float(resolved.get("final_after_idle_s", 10.0)) <= 0:
+            raise ValueError("constellation.final_after_idle_s must be > 0")
         self._constellation = ConstellationSettings(**resolved)
 
     def _parse_sync(self, sync_config: dict | None) -> None:
@@ -952,6 +972,8 @@ class CalibrationConfigParser:
             constellation=self._constellation,
             target_pairs=self.target_pairs,
             data=self._data,
+            manifest_path=str(self.config_path.resolve()),
+            solver_mode=self._solver_mode,
         )
 
         # Collect unique (lidar, marker) pairs for board detectors

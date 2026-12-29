@@ -53,7 +53,7 @@ def _render(args) -> int:
     )
     sensor_sim.render(scene, args.target, args.out)
     print(f"wrote {args.out}/bag, truth.json and session.yaml")
-    print(f"run: just solver_mode=constellation run {Path(args.out).resolve()}")
+    print(f"run: just run {Path(args.out).resolve()}")
     return 0
 
 
@@ -115,7 +115,19 @@ def _solve(args) -> int:
         rep.held_out_rms = quality.held_out(sensors, obs, opts, args.held_out)
     if args.stability:
         rep.stability = quality.stability(sensors, obs, opts)
-    paths = export.write_all(args.out, solution, sensors, rep, args.parent_frame)
+    inputs = ", ".join(str(Path(i).resolve()) for i in args.inputs)
+    run = export.run_record(
+        export.run_provenance({"solver_input": f"offline re-solve of {inputs}"}),
+        final=True,
+        observations=len(obs),
+        rejected_spans=[],
+        sensors_without_data=[],
+        options=opts,
+    )
+    paths = export.write_all(
+        args.out, solution, sensors, rep, args.parent_frame, run=run
+    )
+    print(f"verdict: {export.verdict(solution, rep, sensors, run).level}")
     print(
         f"reference: {solution.reference}  samples: {len(solution.samples)}  "
         f"rejected blocks: {solution.rejected_blocks}"

@@ -12,7 +12,9 @@ set tempdir := "tmp"
 debug_mode := "true"
 log_level := "info"
 rviz_enabled := "true"
-solver_mode := "assisted"
+# Empty: the session's own `solver_mode:` decides, else default_solver_mode.
+solver_mode := ""
+default_solver_mode := "assisted"
 enable_overlay := "true"
 enable_judge := "true"
 
@@ -26,7 +28,8 @@ enable_judge := "true"
 _forwarded := "debug_mode:=" + debug_mode + \
     " log_level:=" + log_level + \
     " enable_rviz:=" + rviz_enabled + \
-    " solver_mode:=" + solver_mode + \
+    (if solver_mode != "" { " solver_mode:=" + solver_mode } else { "" }) + \
+    " default_solver_mode:=" + default_solver_mode + \
     " enable_overlay:=" + enable_overlay + \
     " enable_judge:=" + enable_judge
 

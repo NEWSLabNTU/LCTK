@@ -8,10 +8,13 @@ from pathlib import Path
 import pytest
 from lctk_launch.config_parser import parse_config
 from lctk_launch.node_plan import (
+    CONSTELLATION_SHUTDOWN_S,
+    Message,
     NodeSpec,
     RunSettings,
     build_node_plan,
     constellation_graph,
+    resolve_solver_mode,
 )
 
 SESSIONS = Path(__file__).resolve().parents[3] / "sessions"
@@ -116,3 +119,67 @@ def test_constellation_mode_launches_no_overlay():
         RunSettings(solver_mode="constellation", enable_overlay=True),
     )
     assert "pointcloud_image_overlay" not in _executables(plan)
+
+
+def _solver(plan) -> NodeSpec:
+    return next(
+        e
+        for e in plan
+        if isinstance(e, NodeSpec) and e.executable == "constellation_solver"
+    )
+
+
+def test_the_solver_gets_a_shutdown_budget_for_its_final_solve():
+    """Launch's 5 s SIGINT-to-SIGTERM default killed every final solve (#155)."""
+    plan = build_node_plan(
+        parse_config(str(MULTI)), RunSettings(solver_mode="constellation")
+    )
+    assert _solver(plan).sigterm_timeout == CONSTELLATION_SHUTDOWN_S
+    assert CONSTELLATION_SHUTDOWN_S >= 120
+    others = [e for e in plan if isinstance(e, NodeSpec) and e is not _solver(plan)]
+    assert all(e.sigterm_timeout is None for e in others)
+
+
+def test_the_graph_carries_the_idle_time_and_the_session_provenance(tmp_path):
+    path = _with_section(tmp_path, "constellation:\n  final_after_idle_s: 4.0\n")
+    graph = constellation_graph(parse_config(path))
+    assert graph["final_after_idle_s"] == 4.0
+    assert graph["session"]["manifest"] == str(Path(path).resolve())
+    assert graph["session"]["data"]
+
+
+def test_a_non_positive_idle_time_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="final_after_idle_s"):
+        parse_config(
+            _with_section(tmp_path, "constellation:\n  final_after_idle_s: 0\n")
+        )
+
+
+def test_a_session_can_state_its_solver_mode(tmp_path):
+    """#159: the command line wins, then the session, then the fallback."""
+    path = _with_section(tmp_path, "solver_mode: constellation\n")
+    stated = parse_config(path).solver_mode
+    assert stated == "constellation"
+    assert resolve_solver_mode("", stated, "assisted") == "constellation"
+    assert resolve_solver_mode("manual", stated, "assisted") == "manual"
+    assert resolve_solver_mode("", None, "assisted") == "assisted"
+
+
+def test_an_unknown_session_solver_mode_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="joint"):
+        parse_config(_with_section(tmp_path, "solver_mode: joint\n"))
+
+
+def test_an_ignored_constellation_section_is_warned_about(tmp_path):
+    path = _with_section(tmp_path, "constellation:\n  solve_period_s: 5.0\n")
+    plan = build_node_plan(parse_config(path), RunSettings(solver_mode="continuous"))
+    warnings = [e.text for e in plan if isinstance(e, Message) and "WARNING" in e.text]
+    assert warnings and "constellation" in warnings[0]
+    plan = build_node_plan(parse_config(str(MULTI)), RunSettings())
+    assert not any(isinstance(e, Message) and "WARNING" in e.text for e in plan)
+
+
+def test_the_shipped_constellation_sessions_state_their_mode():
+    for name in ("constellation-solid600-handheld", "multi-host-example"):
+        text = (SESSIONS / name / "session.yaml").read_text()
+        assert "\nsolver_mode: constellation\n" in text, name

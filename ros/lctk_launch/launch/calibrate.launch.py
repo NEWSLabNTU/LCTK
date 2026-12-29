@@ -41,6 +41,7 @@ from lctk_launch.node_plan import (
     NodeSpec,
     RunSettings,
     build_node_plan,
+    resolve_solver_mode,
 )
 from lctk_launch.session import DEFAULT_RVIZ_CONFIG_PARTS
 
@@ -79,6 +80,11 @@ def _action(entry):
             arguments=list(entry.arguments),
             parameters=[entry.parameters],
             remappings=[tuple(pair) for pair in entry.remappings],
+            **(
+                {}
+                if entry.sigterm_timeout is None
+                else {"sigterm_timeout": str(entry.sigterm_timeout)}
+            ),
         )
     return _judge_include(entry)
 
@@ -90,14 +96,18 @@ def generate_nodes(context, *args, **kwargs) -> list:
     def configuration(name: str) -> str:
         return LaunchConfiguration(name).perform(context)
 
+    pipeline = parse_config(configuration("config_file"))
     settings = RunSettings(
-        solver_mode=configuration("solver_mode"),
+        solver_mode=resolve_solver_mode(
+            configuration("solver_mode"),
+            pipeline.solver_mode,
+            configuration("default_solver_mode"),
+        ),
         debug_mode=configuration("debug_mode") == "true",
         log_level=configuration("log_level"),
         enable_overlay=configuration("enable_overlay") == "true",
         enable_judge=configuration("enable_judge") == "true",
     )
-    pipeline = parse_config(configuration("config_file"))
     return [_action(entry) for entry in build_node_plan(pipeline, settings)]
 
 
@@ -137,13 +147,19 @@ def generate_launch_description() -> LaunchDescription:
             ),
             DeclareLaunchArgument(
                 "solver_mode",
-                default_value="continuous",
+                default_value="",
                 description=(
-                    "LiDAR-camera solver behaviour: 'continuous' (auto-publishes the "
-                    "latest pair), 'manual' (service-driven multi-pose buffer), or "
-                    "'assisted' (auto-captures still, novel poses and serves a review "
-                    "page)"
+                    "Solver behaviour: 'continuous' (auto-publishes the latest pair), "
+                    "'manual' (service-driven multi-pose buffer), 'assisted' "
+                    "(auto-captures still, novel poses and serves a review page) or "
+                    "'constellation' (one joint solve over every sensor). Empty uses "
+                    "the config's `solver_mode:`, else default_solver_mode"
                 ),
+            ),
+            DeclareLaunchArgument(
+                "default_solver_mode",
+                default_value="continuous",
+                description="Solver mode when neither solver_mode nor the config states one",
             ),
             DeclareLaunchArgument(
                 "enable_overlay",

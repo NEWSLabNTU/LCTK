@@ -420,6 +420,7 @@ def _write_session(
     lines = [
         "name: rendered",
         "description: Rendered by lctk_constellation.sensor_sim, with truth.json beside it.",
+        "solver_mode: constellation",
         "data:",
         "  kind: bag",
         "  path: $(session-dir)/bag",

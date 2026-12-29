@@ -19,12 +19,14 @@ The recordings are on the lab NAS under
 ## Running it
 
 ```bash
-just solver_mode=constellation run constellation-solid600-handheld
+just run constellation-solid600-handheld
 ```
 
-The solver re-solves every 15 s while the bag plays and once more on shutdown. It
-writes `out/constellation/solution.json`, `transforms.yaml`,
-`static_transforms.launch.py`, `sensors.urdf.xacro.snippet` and every observation it
+The session states `solver_mode: constellation`, so no mode argument is needed. The
+solver re-solves every 15 s while the bag plays. About ten seconds after playback ends
+it runs the final solve, with the stability check, and logs a `FINAL result` line; stop
+the run after that. It writes `report.md` (verdict first),
+`out/constellation/solution.json`, `transforms.yaml`, `static_transforms.launch.py`, `sensors.urdf.xacro.snippet` and every observation it
 used (`observations.jsonl`), which can be re-solved offline:
 
 ```bash
