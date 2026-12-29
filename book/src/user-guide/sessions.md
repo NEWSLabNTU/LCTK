@@ -30,13 +30,22 @@ geometry and sensor-specific detector presets are supplied separately; see
 
 ## Create a session
 
-List the available examples, then copy the closest one:
+List the available sessions, then copy the closest one:
 
 ```bash
 just sessions
-ros2 run lctk_launch lctk_session new ~/calib/my-rig \
-    --from "$(ros2 pkg prefix lctk_launch --share)/sessions/sample3-hollow-velodyne"
+just new ~/calib/my-rig constellation-solid600-handheld
 ```
+
+`just sessions` shows each session's data kind, whether its recording is present on this
+machine, and the first line of its description. Many shipped sessions name a recording
+that is not in git; their README says where to get it.
+
+`just new` copies the template's manifest and session-local files, but not its data: a
+recording the template points at (often a symlink to a large bag) and its `out/`
+directory are left out, and the command says which key to point at your own recording.
+The new manifest's `name:` is set to the new directory's name, its `description:` is
+marked as copied from the template, and a short README names the template.
 
 Edit `~/calib/my-rig/session.yaml` to match your data, sensors, target, and detector
 settings. Validate it before running:
@@ -45,12 +54,16 @@ settings. Validate it before running:
 just check ~/calib/my-rig
 ```
 
-For a bag-backed session, the check confirms the bag exists and contains the configured
-sensor topics. It also reports the topics and frames that the session will use.
+The check resolves every path and, for a bag, confirms it exists and contains the
+configured sensor topics. It reports the topics and frames each device will use, each
+marker with its Target Definition and pairs, and the Constellation settings when the
+session has them. It warns about a device that is in no pair.
 
 ## Manifest example: live sensors
 
 ```yaml
+solver_mode: assisted   # optional: continuous, manual, assisted or constellation
+
 data:
   kind: live
 
@@ -137,7 +150,11 @@ just calibrate ~/calib/my-rig/session.yaml
 ```
 
 `just run` accepts a session path or a shipped session name; `just calibrate` takes a
-configuration file path. If you launch with `ros2 launch` directly, give
+configuration file path.
+
+The solver mode comes from, in order: `solver_mode=` on the command line
+(`just solver_mode=manual run <session>`), the session's own `solver_mode:`, and
+otherwise `assisted` under `just` or `continuous` under `ros2 launch`. If you launch with `ros2 launch` directly, give
 `session.launch.py` an explicit path:
 
 ```bash
@@ -145,8 +162,9 @@ ros2 launch lctk_launch session.launch.py \
     session:="$HOME/calib/my-rig"
 ```
 
-Direct `session.launch.py` defaults to `solver_mode=continuous`. To get assisted
-capture and the review page, include `solver_mode:=assisted` in that launch command.
+Direct `session.launch.py` uses the session's `solver_mode:`, else `continuous`. To get
+assisted capture and the review page, include `solver_mode:=assisted` in that launch
+command.
 
 ## Run outputs
 

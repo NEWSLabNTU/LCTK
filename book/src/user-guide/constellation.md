@@ -17,23 +17,44 @@ Tracking: GitHub issues labelled `T-constellation`.
 
 ## Running it
 
-Any session works; the solver mode does the rest:
+A Constellation session states its mode in the manifest, so it runs like any other:
 
-```bash
-just solver_mode=constellation run constellation-solid600-handheld
+```yaml
+solver_mode: constellation
 ```
 
-Under `solver_mode=constellation`, `calibrate.launch.py` starts the board detectors and ArUco
-locators as usual. It then starts one `constellation_solver` node **instead of** every pairwise
-solver and `tf_tree_broadcaster`. The node:
+```bash
+just run constellation-solid600-handheld
+```
+
+`solver_mode=` on the command line still overrides the session's choice, and
+`ros2 launch lctk_launch session.launch.py session:=<path>` honours it the same way. A
+session with a `constellation:` section that runs in another mode gets a warning at
+launch, because that section is then ignored.
+
+In constellation mode, `calibrate.launch.py` starts the board detectors and ArUco
+locators as usual. It then starts one `constellation_solver` node **instead of** every
+pairwise solver and `tf_tree_broadcaster`. The node:
 
 1. records every board observation (`BoardObservation` from each LiDAR detector, ArUco corners
    plus `camera_info` from each camera);
-2. re-solves every `solve_period_s` once `min_observations` are in, and publishes the whole
-   tree on `/tf_static`;
-3. on shutdown, runs a final solve, a stability check and writes the outputs.
+2. re-solves every `solve_period_s` once `min_observations` are in, but only when new
+   observations have arrived, and publishes the whole tree on `/tf_static`;
+3. once no observation has arrived for `final_after_idle_s`, runs the **final solve**:
+   everything seen, plus the stability check. It writes the outputs and logs one line:
 
-Markers that name the same Target Definition file are one physical board.
+   ```text
+   FINAL result (usable with warnings) over 2079 observations, 664 samples, written to .../out. Stop the run now (Ctrl+C), or keep moving the board to refine it.
+   ```
+
+   with the verdict's reasons under it. With a recording, this happens about ten seconds
+   after playback ends. On a live rig, it happens whenever the board leaves every
+   sensor's view, and new observations start the cycle again.
+4. on Ctrl+C before a final result exists (a live rig stopped mid-walk), runs the final
+   solve then. Wait for it: it takes as long as any other solve, and the node is given
+   three minutes before it is stopped.
+
+Until the final solve, every written result is marked provisional.
 
 ### The `constellation:` section
 
@@ -45,6 +66,7 @@ constellation:
   output_dir: $(session-dir)/out/constellation
   solve_period_s: 15.0          # seconds between live solves
   min_observations: 50          # observations before the first solve
+  final_after_idle_s: 10.0      # quiet time before the final solve
   review_port: 8090             # review page; 0 turns it off
   review_bind_host: 127.0.0.1   # unauthenticated: widen deliberately
 ```
@@ -55,12 +77,41 @@ constellation:
 
 | file | contents |
 |---|---|
-| `solution.json` | poses, clock offsets, uncertainties, per-edge quality, statistics |
-| `report.md` | the same, readable: sensors, clock offsets, edges, identity, stability |
-| `transforms.yaml` | Autoware-style `parent: {child: {x,y,z,roll,pitch,yaw}}` |
+| `report.md` | the verdict first, then sensors, clock offsets, noise, edges, stability and the run's provenance |
+| `solution.json` | the same as data: poses, clock offsets, uncertainties, per-edge quality, `verdict`, and `run` (session, data source, times, LCTK version, solve options, whether the result is final) |
+| `transforms.yaml` | a `transforms:` list of `parent`, `child`, `translation` (m) and `rotation_xyzw` entries, one per sensor under the reference frame |
 | `static_transforms.launch.py` | a launch file publishing the tree |
 | `sensors.urdf.xacro.snippet` | fixed joints for a robot description |
 | `observations.jsonl` | every observation recorded, for offline re-solving |
+
+The verdict is one of `usable`, `usable with warnings` or `not usable`, with its
+reasons. It is `not usable` when a sensor has no usable observations or moved between
+the two halves of the session. Degenerate edges, weakly observed clock offsets, a
+sensor that fits much worse than its noise, a skipped stability check and a
+provisional result are warnings.
+
+A new run never overwrites an earlier result. When the node starts, it moves the
+previous result into `output_dir/previous/<when it was solved>/`, so the top-level files
+are always the latest run's.
+
+### Exporting to Autoware
+
+`export_joint` writes every sensor of a solution into an Autoware
+`sensor_kit_calibration.yaml` in one pass. One sensor that already has an entry in the
+kit anchors the chain; every mapped sensor is written relative to the kit frame, and
+cameras are converted from the optical frame to Autoware's `camera_link`:
+
+```bash
+ros2 run lctk_autoware_export export_joint \
+    --solution sessions/<session>/out/constellation/solution.json \
+    --target .../sensor_kit_calibration.yaml \
+    --anchor vlp32=velodyne_top_base_link \
+    --map falcon=seyond_front_base_link \
+    --map zed=camera0/camera_link \
+    --dry-run    # preview; drop it to write (comment-preserving, keeps a .bak)
+```
+
+See [Exporting to Autoware](./autoware-export.md) for the frame conventions.
 
 ## Capturing well
 
@@ -167,6 +218,13 @@ known ground truth:
 ros2 run lctk_constellation constellation solve out/constellation/observations.jsonl \
     --out resolved --reference vlp32 --stability
 
+# Combine several recordings of the same rig: one run per recording, then one solve
+# over all of their observations (earlier runs are kept under out/constellation/previous/)
+ros2 run lctk_constellation constellation solve \
+    out/constellation/previous/<first run>/observations.jsonl \
+    out/constellation/observations.jsonl \
+    --out combined --reference vlp32 --stability
+
 # Observation-level simulation (fast; for solver work)
 ros2 run lctk_constellation constellation simulate --out sim.jsonl --truth truth.json --seed 3
 
@@ -174,7 +232,7 @@ ros2 run lctk_constellation constellation simulate --out sim.jsonl --truth truth
 # and a session.yaml, for running the real detectors end to end
 ros2 run lctk_constellation constellation render --out rendered \
     --target $(ros2 pkg prefix lctk_launch)/share/lctk_launch/config/targets/solid_600_aruco_1_v1.json5
-just solver_mode=constellation run $PWD/rendered
+just run $PWD/rendered
 ros2 run lctk_constellation constellation score rendered/out/solution.json rendered/truth.json
 ```
 

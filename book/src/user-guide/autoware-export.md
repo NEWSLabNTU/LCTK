@@ -4,6 +4,10 @@ Use `lctk_autoware_export` to add a reviewed LiDAR-camera calibration to an exis
 Autoware `sensor_kit_calibration.yaml`. The tool updates one camera entry; it does not
 choose or install an Autoware workspace for you.
 
+For a Constellation result, which holds every sensor at once, use `export_joint`
+instead; see [Constellation](./constellation.md#exporting-to-autoware). It applies the
+same frame conventions described below.
+
 Run the ROS commands below from a terminal with the ROS and LCTK workspace sourced:
 
 ```bash

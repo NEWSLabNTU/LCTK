@@ -281,6 +281,7 @@ just calibrate /path/to/session.yaml
 just solver_mode=manual demo         # Use service-driven multi-pose buffering
 just solver_mode=assisted run <session>   # Auto-capture; review at :8080
 just solver_mode=constellation run <session>   # One joint solve over every sensor
+                                               # (a session may state `solver_mode:` itself)
 just debug_mode=false demo           # Disable debug output
 
 # Documentation (run from book/ directory)
@@ -790,7 +791,15 @@ there, not in the launch file.
   `127.0.0.1:8090` (sensor graph, residual timeline with range rejection, camera overlays).
   Several boards may be carried at once: a camera runs one `aruco_locator` per Target
   Identity it sees, and LiDAR clusters are labelled by track-level model-fit votes or, for
-  equal sizes, by matching camera board motion. Guide: `book/src/user-guide/constellation.md`
+  equal sizes, by matching camera board motion.
+  The solver mode comes from `solver_mode=` on the command line, else the
+  manifest's top-level `solver_mode:`, else `assisted` (`just`) or `continuous` (`ros2 launch`).
+  The node runs its final solve (with the stability check) once no observation has arrived for
+  `final_after_idle_s`, logs a `FINAL result` line, and is given 180 s to finish one on
+  shutdown (`NodeSpec.sigterm_timeout`); every earlier result is marked provisional. Outputs
+  lead with a verdict and carry the run's provenance; a new run moves the previous result
+  into `out/.../previous/<time>/`. `export_joint` writes a solution into Autoware.
+  Guide: `book/src/user-guide/constellation.md`
 
 **Synchronizer Parameters (Conflux):**
 
