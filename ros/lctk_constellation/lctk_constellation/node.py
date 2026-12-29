@@ -182,6 +182,7 @@ class ConstellationSolver(Node):
         self.final_version: tuple[int, int] | None = None
         self.last_arrival: float | None = None
         self.last_solve_start = float("-inf")
+        self.stopping = False
         self.observations: list = []
         self.frames: dict[str, str] = {}
         self.camera_info: dict[str, CameraInfo] = {}
@@ -498,10 +499,15 @@ class ConstellationSolver(Node):
                 }
             )
             if final:
+                advice = (
+                    ""
+                    if self.stopping
+                    else " Stop the run now (Ctrl+C), or keep moving the board to refine it."
+                )
                 self.get_logger().info(
                     f"FINAL result ({verdict.level}) over {len(snapshot)} observations, "
-                    f"{len(solution.samples)} samples, written to {self.output_dir}. "
-                    "Stop the run now (Ctrl+C), or keep moving the board to refine it."
+                    f"{len(solution.samples)} samples, written to {self.output_dir}."
+                    + advice
                 )
                 for reason in verdict.reasons:
                     self.get_logger().info(f"  - {reason}")
@@ -569,6 +575,7 @@ class ConstellationSolver(Node):
         a shutdown budget long enough for it (#155).
         """
         self.timer.cancel()
+        self.stopping = True
         while True:
             with self.lock:
                 if not self.solving:
