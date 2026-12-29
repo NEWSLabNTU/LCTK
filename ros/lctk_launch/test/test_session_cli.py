@@ -244,3 +244,66 @@ def test_new_adds_a_name_when_the_template_has_none(tmp_path):
     target = tmp_path / "mine"
     assert main(["new", str(target), "--from", str(template)]) == 0
     assert yaml.safe_load((target / "session.yaml").read_text())["name"] == "mine"
+
+
+def _list_row(out, name):
+    rows = [ln for ln in out.splitlines() if ln.split() and ln.split()[0] == name]
+    assert len(rows) == 1, out
+    return rows[0].split()
+
+
+def test_list_shows_kind_presence_and_description(tmp_path, capsys):
+    make_session(tmp_path, name="rig-a")
+    make_session(tmp_path, name="rig-b", with_data=False)
+    make_bag_template(tmp_path)
+    assert main(["list", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert _list_row(out, "rig-a")[1:3] == ["pcap_avi", "present"]
+    assert _list_row(out, "rig-b")[1:3] == ["pcap_avi", "missing"]
+    row = _list_row(out, "field-rig")
+    assert row[1:3] == ["bag", "present"]
+    assert (
+        " ".join(row[3:])
+        == "The field rig's recording. Second line of the description."
+    )
+
+
+def test_list_reports_a_bag_without_metadata_as_missing(tmp_path, capsys):
+    template = make_bag_template(tmp_path)
+    (template / "bag" / "metadata.yaml").unlink()
+    main(["list", str(tmp_path)])
+    assert _list_row(capsys.readouterr().out, "field-rig")[1:3] == ["bag", "missing"]
+
+
+def test_list_shows_live_and_dataless_sessions(tmp_path, capsys):
+    for name, data in (("live-rig", "data: { kind: live }\n"), ("plain", "")):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "session.yaml").write_text(
+            f"name: {name}\ndescription: A {name}.\n{data}"
+        )
+    main(["list", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert _list_row(out, "live-rig")[1:3] == ["live", "-"]
+    assert _list_row(out, "plain")[1:3] == ["none", "-"]
+
+
+def test_list_survives_a_broken_manifest(tmp_path, capsys):
+    make_session(tmp_path, name="rig-a")
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "session.yaml").write_text("name: [unclosed\n")
+    assert main(["list", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "rig-a" in out
+    assert "unreadable manifest" in out
+
+
+def test_list_fits_a_120_column_terminal(tmp_path, capsys):
+    directory = tmp_path / "wordy"
+    directory.mkdir()
+    (directory / "session.yaml").write_text(
+        "name: wordy\ndescription: " + "word " * 60 + "\ndata: { kind: live }\n"
+    )
+    main(["list", str(tmp_path)])
+    assert all(len(line) <= 120 for line in capsys.readouterr().out.splitlines())

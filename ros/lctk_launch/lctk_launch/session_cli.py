@@ -20,6 +20,7 @@ from lctk_launch.session import (
     SessionError,
     bag_topics,
     parse_data,
+    resolve_config_path,
     resolve_session,
 )
 
@@ -143,6 +144,45 @@ def _default_roots() -> list[Path]:
     return roots
 
 
+def _summarize(directory: Path) -> tuple[str, str, str]:
+    """A session's data kind, whether its data is here, and its description's first line.
+
+    Read lightly -- `yaml.safe_load` and `$(session-dir)` only -- because `list` is a
+    discovery helper: the full parser loads every Target Definition and refuses a
+    session whose recording is absent, which is precisely the session a listing
+    should still show, marked missing.
+    """
+    try:
+        manifest = yaml.safe_load(
+            (directory / MANIFEST_NAME).read_text(encoding="utf-8")
+        )
+    except (OSError, yaml.YAMLError) as error:
+        return "?", "-", f"unreadable manifest: {error}".splitlines()[0]
+    if not isinstance(manifest, dict):
+        return "?", "-", "manifest is not a mapping"
+    description = str(manifest.get("description") or "").strip()
+    first_line = description.splitlines()[0] if description else ""
+    data = manifest.get("data")
+    if not isinstance(data, dict):
+        return "none", "-", first_line
+    kind = str(data.get("kind", "?"))
+    key = {"bag": "path", "pcap_avi": "dir"}.get(kind)
+    if key is None:
+        return kind, "-", first_line
+    try:
+        path = Path(resolve_config_path(str(data.get(key, "")), directory))
+    except (SessionError, ValueError, ImportError):
+        # An unresolvable $(find-pkg-share ...) means the data cannot be found.
+        return kind, "missing", first_line
+    present = (path / "metadata.yaml").is_file() if kind == "bag" else path.is_dir()
+    return kind, "present" if present else "missing", first_line
+
+
+# Columns for `list`: fits a 120-column terminal with the description truncated.
+_LIST_WIDTH = 120
+_NAME_WIDTH = 32
+
+
 def _list(directories: list[str]) -> int:
     """List every session under the given roots, each one once.
 
@@ -157,6 +197,7 @@ def _list(directories: list[str]) -> int:
     for root in roots:
         if not root.is_dir():
             continue
+        rows = []
         for child in sorted(root.iterdir()):
             if not (child / MANIFEST_NAME).is_file():
                 continue
@@ -164,7 +205,16 @@ def _list(directories: list[str]) -> int:
             if resolved in seen:
                 continue
             seen.add(resolved)
-            print(f"{child.name:40s} {child}")
+            rows.append((child.name, *_summarize(child)))
+        if not rows:
+            continue
+        print(f"{root}:")
+        name_width = min(max(len(row[0]) for row in rows), _NAME_WIDTH)
+        for name, kind, presence, description in rows:
+            line = f"  {name:{name_width}s}  {kind:8s} {presence:7s}  {description}"
+            if len(line) > _LIST_WIDTH:
+                line = line[: _LIST_WIDTH - 3] + "..."
+            print(line)
     return 0
 
 
