@@ -40,6 +40,66 @@ def _print_identity_ranges(pipeline) -> None:
                 print(f"    {name}: distinguishable up to {metres:.1f} m")
 
 
+def _print_calibration(parser, pipeline, has_constellation: bool) -> None:
+    """What the run will calibrate: markers and their targets, pairs, and Constellation.
+
+    These are the facts to confirm before a long run, and the ones a typo in a
+    manifest changes without any error: a device left out of every pair is simply
+    never calibrated.
+    """
+    for name, marker in parser.markers.items():
+        identity = marker.target_identity
+        print(
+            f"  marker {name}: target {Path(marker.target_config).name} "
+            f"({identity.target_id} rev {identity.revision}, "
+            f"{identity.semantic_sha256[:12]})"
+        )
+        for pair in parser.calibration_pairs:
+            if pair.marker == name:
+                print(f"    pair {pair.device1} <-> {pair.device2}")
+    paired = {
+        device
+        for pair in parser.calibration_pairs
+        for device in (pair.device1, pair.device2)
+    }
+    for device in [*pipeline.lidars, *pipeline.cameras]:
+        if device not in paired:
+            print(
+                f"  warning: {device} is in no pair, so nothing will calibrate it; "
+                "add it to a marker's `pairs:`"
+            )
+    if not has_constellation:
+        return
+
+    from lctk_launch.node_plan import constellation_graph
+
+    graph = constellation_graph(pipeline)
+    sensors = sorted(
+        [lidar["name"] for lidar in graph["lidars"]]
+        + [camera["name"] for camera in graph["cameras"]]
+    )
+    settings = pipeline.constellation
+    if settings.reference:
+        reference = settings.reference
+    elif sensors:
+        reference = f"{min(sensors)} (unset; the first sensor by name)"
+    else:
+        reference = "(unset)"
+    output_dir = settings.output_dir or (
+        f"{graph['output_dir']} (unset; relative to the working directory)"
+    )
+    print("  constellation:")
+    print(f"    reference:   {reference}")
+    print(f"    output_dir:  {output_dir}")
+    print(f"    solve every: {settings.solve_period_s:g} s")
+    print(f"    graph:       {', '.join(sensors) or '(no sensors)'}")
+    if settings.reference and settings.reference not in sensors:
+        print(
+            f"  warning: constellation.reference {settings.reference} has no "
+            "detector in the graph; the solver will refuse it"
+        )
+
+
 def _sensor_topics(pipeline) -> dict[str, str]:
     """Every sensor topic the session reads, with its message type."""
     from lctk_launch.config_parser import base_image_topic
@@ -80,9 +140,12 @@ def _check(spec: str, stamps: bool = False, seconds: float = 5.0) -> int:
         manifest = yaml.safe_load(session.manifest.read_text(encoding="utf-8"))
         source = parse_data(manifest.get("data"), session.directory)
 
-        from lctk_launch.config_parser import parse_config
+        from lctk_launch.config_parser import CalibrationConfigParser
 
-        pipeline = parse_config(str(session.manifest))
+        # The parser, not `parse_config`, because the markers and pairs `check`
+        # reports live on it rather than on the PipelineConfig it returns.
+        parser = CalibrationConfigParser(str(session.manifest))
+        pipeline = parser.parse()
     except (SessionError, ValueError, OSError) as error:
         print(f"FAIL {spec}: {error}", file=sys.stderr)
         return 1
@@ -102,6 +165,7 @@ def _check(spec: str, stamps: bool = False, seconds: float = 5.0) -> int:
         )
     if source.kind == "bag":
         print(f"  bag records: {', '.join(bag_topics(source.path))}")
+    _print_calibration(parser, pipeline, "constellation" in manifest)
     _print_identity_ranges(pipeline)
     # A recording's stamps are always checked: it is cheap and offline. A live rig's
     # only on request, since it listens for `seconds`.

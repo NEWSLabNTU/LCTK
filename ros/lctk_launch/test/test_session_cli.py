@@ -307,3 +307,75 @@ def test_list_fits_a_120_column_terminal(tmp_path, capsys):
     )
     main(["list", str(tmp_path)])
     assert all(len(line) <= 120 for line in capsys.readouterr().out.splitlines())
+
+
+def test_check_reports_markers_targets_and_pairs(tmp_path, capsys):
+    directory = make_session(tmp_path)
+    assert main(["check", str(directory)]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "marker calibration_board: target hollow_1000_aruco_4_v1.json5 "
+        "(hollow_1000_aruco_4 rev 1" in out
+    )
+    assert "pair top <-> front_center" in out
+    assert "constellation" not in out
+    assert "warning" not in out
+
+
+def test_check_warns_about_a_device_in_no_pair(tmp_path, capsys):
+    directory = make_session(tmp_path)
+    manifest = directory / "session.yaml"
+    manifest.write_text(
+        manifest.read_text().replace(
+            "front_center: {}", "front_center: {}\n    rear: {}"
+        )
+    )
+    assert main(["check", str(directory)]) == 0
+    out = capsys.readouterr().out
+    assert "warning: rear is in no pair" in out
+    assert "warning: front_center" not in out
+
+
+def test_check_reports_constellation_settings(tmp_path, capsys):
+    directory = make_session(tmp_path)
+    manifest = directory / "session.yaml"
+    manifest.write_text(
+        manifest.read_text()
+        + "constellation:\n"
+        + "  reference: front_center\n"
+        + "  output_dir: $(session-dir)/out/constellation\n"
+        + "  solve_period_s: 5\n"
+    )
+    assert main(["check", str(directory)]) == 0
+    out = capsys.readouterr().out
+    assert "reference:   front_center" in out
+    assert f"output_dir:  {directory.resolve()}/out/constellation" in out
+    assert "solve every: 5 s" in out
+    assert "graph:       front_center, top" in out
+
+
+def test_check_names_the_default_constellation_reference(tmp_path, capsys):
+    directory = make_session(tmp_path)
+    manifest = directory / "session.yaml"
+    manifest.write_text(manifest.read_text() + "constellation: {}\n")
+    assert main(["check", str(directory)]) == 0
+    out = capsys.readouterr().out
+    assert "reference:   front_center (unset; the first sensor by name)" in out
+    assert "constellation_out (unset" in out
+
+
+def test_check_warns_when_the_constellation_reference_is_not_in_the_graph(
+    tmp_path, capsys
+):
+    directory = make_session(tmp_path)
+    manifest = directory / "session.yaml"
+    manifest.write_text(
+        manifest.read_text().replace(
+            "front_center: {}", "front_center: {}\n    rear: {}"
+        )
+        + "constellation: { reference: rear }\n"
+    )
+    assert main(["check", str(directory)]) == 0
+    out = capsys.readouterr().out
+    assert "graph:       front_center, top" in out
+    assert "warning: constellation.reference rear has no detector" in out
