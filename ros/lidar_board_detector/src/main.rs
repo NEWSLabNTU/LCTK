@@ -1,5 +1,6 @@
 mod bbox;
 mod bbox_free;
+mod miss_log;
 
 use crate::bbox::BBox;
 use anyhow::{anyhow, Result};
@@ -29,7 +30,7 @@ use std::{
         Arc,
     },
     thread::JoinHandle,
-    time::Instant,
+    time::{Duration, Instant},
 };
 use std_msgs::msg::{ColorRGBA, Header};
 use vision_msgs::msg::{BoundingBox3D, Detection3D, Detection3DArray, ObjectHypothesisWithPose};
@@ -41,6 +42,66 @@ use board_cluster_detector::detector::SquarePlaneObservation;
 use calibration_target_detector::{CutoutIcpEvidence, EdgeCoverageEvidence, IcpTermination};
 
 const LOGGER_NAME: &str = env!("CARGO_BIN_NAME");
+
+/// How often a repeated "no board selected" reason is summarized rather than
+/// logged per frame (#161).
+const MISS_SUMMARY_PERIOD: Duration = Duration::from_secs(10);
+
+/// One per process: each detector node runs as its own process.
+static MISS_LOG: std::sync::Mutex<miss_log::MissLog> =
+    std::sync::Mutex::new(miss_log::MissLog::new(MISS_SUMMARY_PERIOD));
+
+fn miss_log() -> std::sync::MutexGuard<'static, miss_log::MissLog> {
+    // The log only rate-limits messages; a panic elsewhere leaves it usable.
+    MISS_LOG
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Log that `stage` selected no board this frame, at most once per reason plus a
+/// periodic count of the repeats. `reason` names the failed gate and is what
+/// repeats are compared on; `detail` is the full line, built only when logged.
+fn log_no_board(stage: &str, reason: &'static str, detail: impl FnOnce() -> String) {
+    let period_s = MISS_SUMMARY_PERIOD.as_secs();
+    match miss_log().miss(reason, Instant::now()) {
+        miss_log::MissReport::Full { unreported } => {
+            let detail = detail();
+            let previous = if unreported > 0 {
+                format!(" (the previous reason repeated {unreported} more times)")
+            } else {
+                String::new()
+            };
+            log_info!(
+                LOGGER_NAME,
+                "{stage}: no board selected — {detail}{previous}; repeats are summarized every {period_s} s"
+            );
+        }
+        miss_log::MissReport::Summary { repeats, elapsed } => {
+            let seconds = elapsed.as_secs_f64();
+            log_info!(
+                LOGGER_NAME,
+                "{stage}: no board selected in {repeats} more frames over the last {seconds:.0} s — {reason}"
+            );
+        }
+        miss_log::MissReport::Quiet => {}
+    }
+}
+
+/// A board was selected: say how many misses went unlogged, and re-arm the first line.
+fn log_board_selected() {
+    if let Some(unreported) = miss_log().hit(Instant::now()) {
+        let miss_log::Unreported {
+            reason,
+            repeats,
+            elapsed,
+        } = unreported;
+        let seconds = elapsed.as_secs_f64();
+        log_info!(
+            LOGGER_NAME,
+            "board selected after {repeats} more frames without one over {seconds:.1} s ({reason})"
+        );
+    }
+}
 
 /// Every generated detector has one identity in its own namespace.  The
 /// publisher is latched below so a solver may join after node startup.
@@ -1350,6 +1411,7 @@ impl CalibrationBoardLocatorNode {
                 None,
             ));
         };
+        log_board_selected();
         let selected_points = selected.points.clone();
 
         let evidence_points = if detector_config.voxel_downsample_enabled {
@@ -1548,27 +1610,27 @@ impl CalibrationBoardLocatorNode {
         }
 
         let Some(square_plane) = outcome.observation else {
+            let candidates = outcome.n_candidates;
+            let foreground = outcome.foreground_points.len();
             match &outcome.reject {
-                Some(reason) => match outcome.reject_detail {
-                    Some(d) => log_info!(
-                        LOGGER_NAME,
-                        "bbox_free: no board selected — {}; measured={:.4} vs threshold={:.4} [{}]; candidates={}, foreground_pts={}",
-                        bbox_free::describe_reject(reason),
-                        d.measured,
-                        d.threshold,
-                        bbox_free::reject_unit(reason),
-                        outcome.n_candidates,
-                        outcome.foreground_points.len()
-                    ),
-                    None => log_info!(
-                        LOGGER_NAME,
-                        "bbox_free: no board selected — {}; candidates={}, foreground_pts={}",
-                        bbox_free::describe_reject(reason),
-                        outcome.n_candidates,
-                        outcome.foreground_points.len()
-                    ),
-                },
-                None => log_info!(LOGGER_NAME, "bbox_free: no board selected (no reject reason)"),
+                Some(reason) => {
+                    let description = bbox_free::describe_reject(reason);
+                    log_no_board("bbox_free", description, || match outcome.reject_detail {
+                        Some(d) => {
+                            let (measured, threshold) = (d.measured, d.threshold);
+                            let unit = bbox_free::reject_unit(reason);
+                            format!(
+                                "{description}; measured={measured:.4} vs threshold={threshold:.4} [{unit}]; candidates={candidates}, foreground_pts={foreground}"
+                            )
+                        }
+                        None => format!(
+                            "{description}; candidates={candidates}, foreground_pts={foreground}"
+                        ),
+                    })
+                }
+                None => log_no_board("bbox_free", "no reject reason", || {
+                    "no reject reason".to_string()
+                }),
             }
             return Ok(None);
         };
@@ -1686,10 +1748,11 @@ impl CalibrationBoardLocatorNode {
         plane_inliers: Option<&Publisher<PointCloud2>>,
     ) -> Result<Option<SelectedEvidence>> {
         if active_points.len() < 3 {
-            log_info!(
-                LOGGER_NAME,
-                "bbox: no board selected — only {} finite points in the configured box",
-                active_points.len()
+            let count = active_points.len();
+            log_no_board(
+                "bbox",
+                "too few finite points in the configured box",
+                || format!("only {count} finite points in the configured box"),
             );
             return Ok(None);
         }
@@ -1700,10 +1763,9 @@ impl CalibrationBoardLocatorNode {
         let (plane, plane_points) = match Self::fit_bbox_plane(active_points, detector_config) {
             Ok(result) => result,
             Err(error) => {
-                log_info!(
-                    LOGGER_NAME,
-                    "bbox: no board selected — plane fit failed: {error}"
-                );
+                log_no_board("bbox", "plane fit failed", || {
+                    format!("plane fit failed: {error}")
+                });
                 return Ok(None);
             }
         };
@@ -1719,19 +1781,19 @@ impl CalibrationBoardLocatorNode {
         let target_side = detector_config.target_side(target)?.as_metres();
         let coords = project_to_plane(&plane_points, &plane);
         let Some(square_fit) = fit_fixed_square(&coords, target_side, None, None) else {
-            log_info!(
-                LOGGER_NAME,
-                "bbox: no board selected — fixed square fit requires at least 20 points, got {}",
-                coords.len()
-            );
+            let count = coords.len();
+            log_no_board("bbox", "too few points for the fixed square fit", || {
+                format!("fixed square fit requires at least 20 points, got {count}")
+            });
             return Ok(None);
         };
         if square_fit.residual > detector_config.tuning.square_icp_residual_max {
-            log_info!(
-                LOGGER_NAME,
-                "bbox: no board selected — square residual {:.4} exceeds {:.4}",
-                square_fit.residual,
-                detector_config.tuning.square_icp_residual_max
+            let residual = square_fit.residual;
+            let max = detector_config.tuning.square_icp_residual_max;
+            log_no_board(
+                "bbox",
+                "square residual exceeds square_icp_residual_max",
+                || format!("square residual {residual:.4} exceeds {max:.4}"),
             );
             return Ok(None);
         }
