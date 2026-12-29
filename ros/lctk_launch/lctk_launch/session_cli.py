@@ -7,6 +7,8 @@ and this repo's usual defaults.
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -166,19 +168,142 @@ def _list(directories: list[str]) -> int:
     return 0
 
 
+def _template_data_path(manifest: dict, session_dir: Path) -> tuple[str, Path] | None:
+    """The `data:` key naming a recording, and where it points, if it lies in the session.
+
+    Read lexically -- `$(session-dir)` substituted, no symlink followed -- because the
+    question is whether copying the template's directory would copy the recording,
+    and a `bag` symlinked into the session is exactly the case that must not be.
+    """
+    data = manifest.get("data")
+    if not isinstance(data, dict):
+        return None
+    key = {"bag": "path", "pcap_avi": "dir"}.get(data.get("kind"))
+    if key is None or not isinstance(data.get(key), str):
+        return None
+    raw = data[key].replace("$(session-dir)", str(session_dir))
+    if "$(" in raw:
+        return None  # $(find-pkg-share ...): outside the session by construction
+    path = Path(os.path.normpath(session_dir / raw))
+    if not path.is_relative_to(session_dir):
+        return None
+    return f"data.{key}", path
+
+
+# Never copied from a template's top level: `out/` holds the template's results,
+# and its README describes the template's rig, not the new one.
+_NOT_COPIED = ("out", "README.md")
+
+_COPIED_NOTE = "(Copied from template {template}; describe this session here.)"
+
+
+def _retitle_manifest(text: str, name: str, template: str) -> str:
+    """Set top-level `name:` and mark `description:` as the template's, editing text.
+
+    A text edit rather than a YAML round trip, because `yaml.safe_dump` drops every
+    comment and the shipped manifests explain themselves in comments.
+    """
+    lines = text.splitlines(keepends=True)
+    note = _COPIED_NOTE.format(template=template)
+    name_line = f"name: {name}\n"
+    for index, line in enumerate(lines):
+        if re.match(r"name\s*:", line):
+            lines[index] = name_line
+            break
+    else:
+        lines.insert(0, name_line)
+
+    for index, line in enumerate(lines):
+        match = re.match(r"description\s*:\s*(.*?)\s*$", line)
+        if not match:
+            continue
+        value = match.group(1)
+        if value[:1] in (">", "|"):
+            # Block scalar: the note becomes its first paragraph, indented like
+            # the body that follows.
+            body = next((ln for ln in lines[index + 1 :] if ln.strip()), "  ")
+            indent = body[: len(body) - len(body.lstrip())] or "  "
+            lines[index + 1 : index + 1] = [f"{indent}{note}\n", "\n"]
+        else:
+            old = yaml.safe_load(value) if value else ""
+            block = ["description: >\n", f"  {note}\n"]
+            if old:
+                block += ["\n", f"  {old}\n"]
+            lines[index : index + 1] = block
+        break
+    return "".join(lines)
+
+
 def _new(target: str, template: str) -> int:
+    """Scaffold a session from a template, without the template's data or identity.
+
+    `copytree` follows symlinks, and every bag session is set up by symlinking a
+    field recording into it, so a plain copy duplicated gigabytes. What is left out
+    is said, so the user knows what to point at their own recording.
+    """
     destination = Path(target).expanduser()
     if destination.exists():
         print(f"{destination} already exists", file=sys.stderr)
         return 1
     try:
         source = resolve_session(template)
-    except SessionError as error:
+        text = source.manifest.read_text(encoding="utf-8")
+        manifest = yaml.safe_load(text) or {}
+    except (SessionError, OSError, yaml.YAMLError) as error:
         print(str(error), file=sys.stderr)
         return 1
-    shutil.copytree(source.directory, destination, ignore=shutil.ignore_patterns("out"))
+
+    data = _template_data_path(manifest, source.directory)
+    left_out: list[str] = []
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        skipped = set()
+        for name in names:
+            path = Path(directory) / name
+            relative = path.relative_to(source.directory)
+            if data is not None and path == data[1]:
+                left_out.append(f"{relative} (the recording {data[0]} names)")
+            elif path.is_symlink() and not path.exists():
+                left_out.append(f"{relative} (dangling symlink)")
+            elif path.is_symlink() and path.is_dir():
+                left_out.append(f"{relative} (symlink to {path.resolve()})")
+            elif not (Path(directory) == source.directory and name in _NOT_COPIED):
+                continue
+            skipped.add(name)
+        return skipped
+
+    shutil.copytree(source.directory, destination, ignore=ignore)
     (destination / "out").mkdir(exist_ok=True)
+
+    retitled = _retitle_manifest(text, destination.name, source.directory.name)
+    check = yaml.safe_load(retitled) or {}
+    if check.get("name") == destination.name and (
+        "description" not in manifest
+        or str(check.get("description", "")).startswith("(Copied from template")
+    ):
+        (destination / MANIFEST_NAME).write_text(retitled, encoding="utf-8")
+    else:
+        print(
+            f"warning: could not rewrite name/description in {MANIFEST_NAME}; "
+            "they are still the template's, edit them by hand",
+            file=sys.stderr,
+        )
+    (destination / "README.md").write_text(
+        f"# {destination.name}\n\n"
+        f"Scaffolded from the `{source.directory.name}` session "
+        f"({source.directory}).\n\n"
+        "Describe the rig, the recording and how to obtain it here.\n",
+        encoding="utf-8",
+    )
+
     print(f"created {destination} from {source.directory}")
+    for item in left_out:
+        print(f"  left out: {item}")
+    if data is not None:
+        print(
+            f"  point {data[0]} in {destination / MANIFEST_NAME} at your own "
+            "recording before running it"
+        )
     return 0
 
 

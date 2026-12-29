@@ -4,6 +4,7 @@
 detected" before the run rather than after, without starting a graph.
 """
 
+import yaml
 from lctk_launch.session_cli import main
 
 MANIFEST = """
@@ -113,3 +114,133 @@ def test_list_reports_each_session_once_across_overlapping_roots(tmp_path, capsy
 
     lines = [ln for ln in capsys.readouterr().out.splitlines() if "rig-a" in ln]
     assert len(lines) == 1, f"listed {len(lines)} times: {lines}"
+
+
+BAG_MANIFEST = """\
+name: field-rig
+description: >
+  The field rig's recording.
+  Second line of the description.
+
+data:
+  kind: bag
+  # Gitignored field capture -- symlink one in.
+  path: $(session-dir)/bag
+
+devices: {}
+"""
+
+
+def make_bag_template(tmp_path, manifest=BAG_MANIFEST):
+    """A template whose recording is symlinked in, as every bag session's README says."""
+    recording = tmp_path / "recordings" / "capture_1"
+    recording.mkdir(parents=True)
+    (recording / "metadata.yaml").write_text("rosbag2_bagfile_information: {}\n")
+    (recording / "capture_1_0.mcap").write_bytes(b"\0" * 1024)
+    template = tmp_path / "field-rig"
+    template.mkdir()
+    (template / "session.yaml").write_text(manifest, encoding="utf-8")
+    (template / "README.md").write_text("# field-rig\n\nThe template's rig.\n")
+    (template / "bbox.json5").write_text("{}\n")
+    (template / "bag").symlink_to(recording, target_is_directory=True)
+    (template / "out").mkdir()
+    (template / "out" / "detections.json").write_text("{}\n")
+    return template
+
+
+def test_new_does_not_copy_a_symlinked_recording(tmp_path, capsys):
+    template = make_bag_template(tmp_path)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert not (target / "bag").exists()
+    assert not (target / "bag").is_symlink()
+    out = capsys.readouterr().out
+    assert "left out: bag" in out
+    assert "data.path" in out
+
+
+def test_new_does_not_copy_a_recording_inside_the_session(tmp_path, capsys):
+    template = make_session(tmp_path, name="template")
+    target = tmp_path / "fresh"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert not (target / "data").exists()
+    assert "data.dir" in capsys.readouterr().out
+
+
+def test_new_skips_any_symlinked_directory(tmp_path, capsys):
+    template = make_bag_template(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (template / "extra").symlink_to(elsewhere, target_is_directory=True)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert not (target / "extra").exists()
+    assert "left out: extra" in capsys.readouterr().out
+
+
+def test_new_copies_session_files_but_not_results(tmp_path):
+    template = make_bag_template(tmp_path)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert (target / "bbox.json5").is_file()
+    assert (target / "out").is_dir()
+    assert not any((target / "out").iterdir())
+
+
+def test_new_copies_a_symlinked_file_as_a_file(tmp_path):
+    """`--symlink-install` shares symlink every file back to the source; the copy
+    must own its files, or editing it would edit the shipped session."""
+    template = make_bag_template(tmp_path)
+    real = tmp_path / "real_bbox.json5"
+    real.write_text("{ real: true }\n")
+    (template / "bbox.json5").unlink()
+    (template / "bbox.json5").symlink_to(real)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert not (target / "bbox.json5").is_symlink()
+    assert (target / "bbox.json5").read_text() == "{ real: true }\n"
+
+
+def test_new_writes_its_own_readme(tmp_path):
+    template = make_bag_template(tmp_path)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    readme = (target / "README.md").read_text()
+    assert "The template's rig" not in readme
+    assert "field-rig" in readme
+
+
+def test_new_renames_the_session_and_marks_the_description(tmp_path):
+    template = make_bag_template(tmp_path)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    text = (target / "session.yaml").read_text()
+    manifest = yaml.safe_load(text)
+    assert manifest["name"] == "mine"
+    assert manifest["description"].startswith("(Copied from template field-rig")
+    assert "The field rig's recording." in manifest["description"]
+    # A text edit, not a YAML round trip: the template's comments survive.
+    assert "# Gitignored field capture -- symlink one in." in text
+
+
+def test_new_marks_an_inline_description(tmp_path):
+    manifest = BAG_MANIFEST.replace(
+        "description: >\n  The field rig's recording.\n  Second line of the description.\n",
+        "description: 'Lab: one placement'\n",
+    )
+    template = make_bag_template(tmp_path, manifest)
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    loaded = yaml.safe_load((target / "session.yaml").read_text())
+    assert loaded["name"] == "mine"
+    assert loaded["description"].startswith("(Copied from template field-rig")
+    assert "Lab: one placement" in loaded["description"]
+
+
+def test_new_adds_a_name_when_the_template_has_none(tmp_path):
+    template = make_bag_template(
+        tmp_path, BAG_MANIFEST.replace("name: field-rig\n", "")
+    )
+    target = tmp_path / "mine"
+    assert main(["new", str(target), "--from", str(template)]) == 0
+    assert yaml.safe_load((target / "session.yaml").read_text())["name"] == "mine"
