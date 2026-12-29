@@ -5,7 +5,7 @@
 - **Implementation:** complete (2026-08-18)
 - **Review that produced it:** [2026-08-15 architecture review](./2026-08-15-architecture-review.md), candidate 2
 - **Related plan:**
-  [LiDAR-to-camera solver diamond-frame Phase 2](../superpowers/specs/2026-08-14-lidar-to-camera-solver-diamond-frame.md)
+  [LiDAR-to-camera solver diamond-frame Phase 2](../design/specs/2026-08-14-lidar-to-camera-solver-diamond-frame.md)
 
 ## Context
 

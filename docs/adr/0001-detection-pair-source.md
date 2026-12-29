@@ -54,7 +54,7 @@ takes the mode-derived window preset and inherits the epoch reset from the modul
 **The synchronized detection pair becomes one deep module, `lctk_sync.DetectionPairSource`, and every
 maintained solver node consumes it rather than conflux directly.** The superseded
 `extrinsic_solver_node` is excluded because Stage 3 of the
-[diamond-frame plan](../superpowers/specs/2026-08-14-lidar-to-camera-solver-diamond-frame.md)
+[diamond-frame plan](../design/specs/2026-08-14-lidar-to-camera-solver-diamond-frame.md)
 deletes it.
 
 Its interface is: construct it with a node, topics and message types; optionally register `on_pair`

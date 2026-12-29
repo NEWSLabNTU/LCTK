@@ -10,7 +10,7 @@ Python data module rather than a config file.
 
 Two properties matter, both of them reactions to setup steps that reported success on a
 machine that did not have the software (see
-`docs/superpowers/specs/2026-08-30-setup-rework-design.md`):
+`docs/design/specs/2026-08-30-setup-rework-design.md`):
 
 - **Markers are content-addressed.** A step's marker records a hash of its script and
   its verifier, so editing the script to add a package invalidates the marker instead of

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.10, ROS 2 Humble (`launch`, `launch_ros`, `ament_index_python`), PyYAML, pytest, just.
 
-**Spec:** [`docs/superpowers/specs/2026-08-31-calibration-sessions-design.md`](../specs/2026-08-31-calibration-sessions-design.md)
+**Spec:** [`docs/design/specs/2026-08-31-calibration-sessions-design.md`](../specs/2026-08-31-calibration-sessions-design.md)
 
 ## Global Constraints
 

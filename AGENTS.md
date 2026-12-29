@@ -174,7 +174,7 @@ just
   The **Constellation** track (multi-sensor calibration graph) is tracked by #9, #17, #27
   and #32, label `T-constellation`; phases 1 (#1) and 4 (#23) are done, phase 3 (retiring the
   pairwise solvers) waits on a curved-walk field recording (#149)
-  (design: `docs/superpowers/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
+  (design: `docs/design/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
 - Remaining open issues need hardware/operator work (field data or RViz
   verification); check the tracker before assuming an issue is fixable
   headlessly.
@@ -213,7 +213,7 @@ just
     (`conflux_cpp` builds `libconflux_ffi.so`, `conflux_py` wraps it via ctypes)
 - **`setup/`**: Development environment setup scripts
 - **`book/`**: Documentation (mdbook with mermaid diagrams)
-- **`docs/`**: Engineering docs — `superpowers/specs/` (design docs), `adr/` (architecture
+- **`docs/`**: Engineering docs — `design/specs/` (design docs), `adr/` (architecture
   decisions), `dependency-updates.md` (dependency procedure and advisory log). Issues and phase
   tracking live on GitHub.
 
@@ -491,7 +491,7 @@ actually wired in.
   sub-issues; the tracker carries the goal, acceptance criteria, a link to the design
   and what is out of scope. No phase docs, milestones or project boards; the former
   `docs/roadmap/` phase docs were closed out into issues (open work) or dropped (done).
-- Designs worth reviewing land in `docs/superpowers/specs/` before implementation and
+- Designs worth reviewing land in `docs/design/specs/` before implementation and
   are linked from the issue, never copied into it.
 - Close an issue from the commit that fixes it with `Closes #N` (works on a direct push
   to main); reference without closing with `Refs #N`. Leave a resolution note as the
@@ -634,7 +634,7 @@ A **session** is one directory describing one run: where the data comes from, an
 needed to calibrate against it. It replaces the old split between a playback launch file that
 hard-coded a recording and a `config/examples/*.yaml` that restated its topics by hand — a
 split whose disagreements were always silent. Full guide: `book/src/user-guide/sessions.md`;
-design: `docs/superpowers/specs/2026-08-31-calibration-sessions-design.md`.
+design: `docs/design/specs/2026-08-31-calibration-sessions-design.md`.
 
 Shipped sessions live in `sessions/` and install to `share/lctk_launch/sessions/`.
 `config/examples/` is **deleted**; there is no automatic migration.
@@ -898,7 +898,7 @@ Two gates decide a capture, and both are load-bearing:
 This is the only solver that subscribes to a camera image. The frame is used for the review
 preview only, never for the solve, and a missing frame never blocks a capture. Full guide:
 `book/src/user-guide/assisted-capture.md`; design:
-`docs/superpowers/specs/2026-08-31-assisted-extrinsic-solver-design.md`.
+`docs/design/specs/2026-08-31-assisted-extrinsic-solver-design.md`.
 
 The review server is **unauthenticated**; it binds `127.0.0.1` unless `review_bind_host` says
 otherwise, and logs a warning naming the exposure when it does.
@@ -960,7 +960,7 @@ a target; it also checks projection metadata and header consistency. Saved board
 and optional quality remain in the archive. The raw transform is `T_optical←lidar`.
 
 For the held-out validation exercise, read
-`docs/superpowers/specs/2026-10-04-extrinsic-validation-design.md`. Shared pipeline updates and the
+`docs/design/specs/2026-10-04-extrinsic-validation-design.md`. Shared pipeline updates and the
 exercise documentation are published; `lctk_extrinsic_validation` stays on its own local feature
 branch so students can implement the evaluator. `just test` includes that optional package when
 present. Validation fixes the saved transform and reports placement-balanced pixel RMS, coverage,
@@ -1003,7 +1003,7 @@ Exit:       ESC
 
 `lctk_autoware_export` patches one entry of an Autoware `sensor_kit_calibration.yaml` with a
 solved extrinsic. Full guide: `book/src/user-guide/autoware-export.md`; design:
-`docs/superpowers/specs/2026-07-16-autoware-export-design.md`.
+`docs/design/specs/2026-07-16-autoware-export-design.md`.
 
 ```bash
 ros2 run lctk_autoware_export export \

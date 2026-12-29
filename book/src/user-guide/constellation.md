@@ -12,7 +12,7 @@ least-squares graph and solves for:
 A consistent TF tree comes out by construction. A camera and a LiDAR that never see the board
 at the same time are still calibrated through the sensors they each share a view with.
 
-Design: `docs/superpowers/specs/2026-12-26-multi-sensor-joint-calibration-design.md`.
+Design: `docs/design/specs/2026-12-26-multi-sensor-joint-calibration-design.md`.
 Tracking: GitHub issues labelled `T-constellation`.
 
 ## Running it

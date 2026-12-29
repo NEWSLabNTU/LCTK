@@ -142,7 +142,7 @@ through the decision-making, so the decisions cannot be tested and reject reason
 from logs. Deepening means returning a result — detection, or rejection with a reason, plus debug
 artefacts — and letting the node publish.
 
-Speculative because `docs/superpowers/plans/2026-07-28-boarddet-reject-reason-diagnostics.md` is
+Speculative because `docs/design/plans/2026-07-28-boarddet-reject-reason-diagnostics.md` is
 already in flight over this area and should absorb it rather than compete with it.
 
 ---

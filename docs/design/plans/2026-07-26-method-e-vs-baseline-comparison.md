@@ -498,7 +498,7 @@ Create `experiments/board-detection-2d/tools/compare_methode.py`:
 """Pool the no-Method-E (benchmark_noe) and Method E (benchmark_e_loo) runs
 into one recall/precision/timing table across all three rigs. Reproduces the
 numbers behind
-docs/superpowers/plans/2026-07-26-method-e-vs-baseline-comparison.md."""
+docs/design/plans/2026-07-26-method-e-vs-baseline-comparison.md."""
 from __future__ import annotations
 
 import json

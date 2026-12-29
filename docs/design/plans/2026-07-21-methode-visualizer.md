@@ -14,7 +14,7 @@
 board detector. Its existing overlay, `viz.py`'s `save_overlay`, shows only
 the final detection in 2 panels and predates Method E, so it cannot show the
 background-subtraction stages. Design spec:
-[docs/superpowers/specs/2026-07-21-methode-visualizer-design.md](../specs/2026-07-21-methode-visualizer-design.md).
+[docs/design/specs/2026-07-21-methode-visualizer-design.md](../specs/2026-07-21-methode-visualizer-design.md).
 
 The immediate motivating question: on the recorded TWO_LIDAR bags the board
 sits at ~9–10 m and is rejected on most frames; front/side projections are

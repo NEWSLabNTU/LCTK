@@ -1,6 +1,6 @@
 """Frame algebra for exporting LCTK extrinsics to Autoware calibration YAML.
 
-Conventions (see docs/superpowers/specs/2026-07-16-autoware-export-design.md):
+Conventions (see docs/design/specs/2026-07-16-autoware-export-design.md):
 
 - An Autoware calibration entry ``parent: {child: {x,y,z,roll,pitch,yaw}}`` is the
   pose of the child frame in the parent frame — the homogeneous matrix mapping

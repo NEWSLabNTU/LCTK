@@ -23,11 +23,11 @@
 >
 > Still open: the 45° fix itself, and the sign question in §7.
 
-**Why this file lives in `docs/superpowers/specs/`:** repo convention (AGENTS.md) puts one file per
+**Why this file lives in `docs/design/specs/`:** repo convention (AGENTS.md) puts one file per
 finding in `docs/issues/`, but every issue file must be indexed in `https://github.com/NEWSLabNTU/LCTK/issues`, and this
 task forbids editing existing files — an unindexed issue file would break that convention. The
 closest existing issue, M-17, already owns the "the initial-pose rewrite was never proven
-equivalent" finding; this document is the evidence that settles it. `docs/superpowers/specs/` is the
+equivalent" finding; this document is the evidence that settles it. `docs/design/specs/` is the
 designated home for design/analysis docs, so it goes here. If this is later promoted to a tracker
 entry, it should be filed as an update to M-17 rather than a new ID.
 
@@ -211,7 +211,7 @@ Independent physical confirmation that the rig really is diamond-mounted (not ju
   diagonal near vertical) [vs] the axis-aligned clutter panels".
 - `https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-7-projection-board-detection.md:251`, `:579`, `:645` — real captures raster as
   a "clean diamond outline **with two dark hole blobs**".
-- `docs/superpowers/plans/2026-07-17-projection-board-detection-experiment.md:16` — "Board prior is
+- `docs/design/plans/2026-07-17-projection-board-detection-experiment.md:16` — "Board prior is
   geometry only: **diamond (square rotated 45°)**".
 - The shipped `bbox_free` gate: `stance_3d` returns "~1 for a board standing on a corner, ~0.71 for
   an axis-aligned flat panel" (`rust/board-cluster-detector/src/pose.rs:94-106`), it is applied at
@@ -302,7 +302,7 @@ let y = n.cross(&x);
 ```
 
 Board X points at the **up-most corner** — i.e. along a diagonal of the physical square, which is
-exactly the "diamond top" (`docs/superpowers/plans/2026-07-29-boarddet-pipeline-finalize.md:271`).
+exactly the "diamond top" (`docs/design/plans/2026-07-29-boarddet-pipeline-finalize.md:271`).
 It is computed for every candidate (`detector.rs:194-199`) and used for the stance/isolation gates
 and for picking the winner.
 

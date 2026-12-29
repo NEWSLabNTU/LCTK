@@ -5,7 +5,7 @@
 - **Area:** `lidar_to_camera_solver`, `lidar_board_detector`, `lctk_launch`
 - **Supersedes nothing.** `continuous` and `manual` are untouched; this is the `assisted`
   review surface only.
-- **Design precursor:** `docs/superpowers/specs/2026-08-31-assisted-extrinsic-solver-design.md`
+- **Design precursor:** `docs/design/specs/2026-08-31-assisted-extrinsic-solver-design.md`
 
 ## The problem
 

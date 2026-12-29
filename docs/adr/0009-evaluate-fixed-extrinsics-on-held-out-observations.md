@@ -18,7 +18,7 @@ Use placement-balanced RMS as the headline metric and report coverage with resid
 Any unscorable retained Capture makes full-dataset metrics unavailable; label usable-subset
 diagnostics explicitly. Evaluation never solves, refines, or rejects large residuals.
 
-The [design specification](../superpowers/specs/2026-10-04-extrinsic-validation-design.md)
+The [design specification](../design/specs/2026-10-04-extrinsic-validation-design.md)
 defines the student implementation contract. The local reference validator package stays
 on a separate feature branch; shared pipeline contracts and documentation are published.
 

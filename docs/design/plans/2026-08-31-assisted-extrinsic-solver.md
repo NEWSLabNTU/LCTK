@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.10, rclpy (Humble), OpenCV 4.5 (apt `python3-opencv`), NumPy 1.21, Flask 2.0.1 (apt `python3-flask`), pytest.
 
-**Spec:** [`docs/superpowers/specs/2026-08-31-assisted-extrinsic-solver-design.md`](../specs/2026-08-31-assisted-extrinsic-solver-design.md)
+**Spec:** [`docs/design/specs/2026-08-31-assisted-extrinsic-solver-design.md`](../specs/2026-08-31-assisted-extrinsic-solver-design.md)
 
 ## Global Constraints
 

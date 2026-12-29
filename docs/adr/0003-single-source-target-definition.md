@@ -2,7 +2,7 @@
 
 - **Date:** 2026-08-23
 - **Status:** accepted
-- **Accepted design:** [Single-source calibration target definition](../superpowers/specs/2026-08-21-single-source-target-definition.md)
+- **Accepted design:** [Single-source calibration target definition](../design/specs/2026-08-21-single-source-target-definition.md)
 - **Implementation plan:** [Phase 8](https://github.com/NEWSLabNTU/LCTK/blob/e39839dbb642fa05b389ac22b60642c521ec35a5/docs/roadmap/phase-8-single-source-target-definition.md)
 
 ## Context
