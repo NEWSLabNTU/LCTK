@@ -175,6 +175,9 @@ just
   and #32, label `T-constellation`; phases 1 (#1) and 4 (#23) are done, phase 3 (retiring the
   pairwise solvers) waits on a curved-walk field recording (#149)
   (design: `docs/design/specs/2026-12-26-multi-sensor-joint-calibration-design.md`).
+- The **Projects** track (declarative `lctk.yaml` projects outside the checkout, export
+  formats, raw-file pipelines, distribution) is tracked by #165 to #169, label `T-projects`
+  (design: `docs/design/specs/2026-12-30-lctk-projects-design.md`).
 - Remaining open issues need hardware/operator work (field data or RViz
   verification); check the tracker before assuming an issue is fixable
   headlessly.

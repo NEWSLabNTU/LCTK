@@ -1,6 +1,11 @@
 # LCTK Projects: Declarative Calibration Outside the Checkout
 
-Status: proposed design, under discussion. Tracking issues: not filed yet.
+Status: accepted design. Tracking issues (label `T-projects`): Phase 1
+[#165](https://github.com/NEWSLabNTU/LCTK/issues/165), Phase 2
+[#166](https://github.com/NEWSLabNTU/LCTK/issues/166), Phase 3
+[#167](https://github.com/NEWSLabNTU/LCTK/issues/167), Phase 4
+[#168](https://github.com/NEWSLabNTU/LCTK/issues/168), Phase 5
+[#169](https://github.com/NEWSLabNTU/LCTK/issues/169).
 
 ## Goal
 
@@ -150,11 +155,19 @@ Rules:
 
 ## `lctk.lock`
 
-Written by `lctk run` and `lctk plan`, committed. Per recording: each sensor's topic, message
-type and frame id; the pipeline, its version and the sha256 of every input file; the cache key
-of the recorded bag. Per run: the LCTK version and payload. A changed input file, pipeline
-version or discovered topic shows up as a lock diff, and `lctk run` treats that recording as
-stale.
+Written by `lctk run` and `lctk plan`, committed. It changes when inputs or exports change,
+never merely because a run happened:
+
+- **Per recording:** each sensor's topic, message type and frame id; the pipeline, its version
+  and the sha256 of every input file; the cache key of the recorded bag. A changed input file,
+  pipeline version or discovered topic shows up as a lock diff, and `lctk run` treats that
+  recording as stale.
+- **Per export:** the sha256 of each file an `export:` entry wrote and the run it came from, so
+  a committed export can be traced to its run.
+
+A run's own provenance (LCTK version, payload, command, recordings, solve options) lives in
+`runs/<time>/run_info.json`, not in the lock: runs are ignored by git, and recording every
+run in a committed file would make the lock change on every run.
 
 ## Commands
 
@@ -175,8 +188,10 @@ lctk version              # LCTK version, payload, ROS distro, where each is ins
    targets, whether the targets can be told apart.
 4. **Calibrate.** Run the Constellation solve over `calibrate.recordings` when they, or
    `calibrate:`, changed since the last run; otherwise reuse the last run. The review page is
-   up during the solve. A `live` recording is recorded into the cache while it is solved, so
-   it can be solved again later.
+   up during the solve. A `live` recording is recorded into the cache while it is solved, as
+   one take per run named `<recording>@<time>` and locked like any bag. Takes are never
+   overwritten; `calibrate.recordings` may name `live@latest` or a specific take to solve one
+   again.
 5. **Export.** For each `export:` entry, show the difference against what is there now, then
    write it, preserving comments and keeping a `.bak`.
 
@@ -204,11 +219,15 @@ args:
 publishes:
   - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
 time: absolute            # absolute | container | guessed
+depends: [velodyne_driver]
 ```
 
 - **Contract.** The pipeline publishes messages with real header stamps and frame ids and
   exits when its input ends. The descriptor states what it publishes and how good its time
   source is. Nothing else about the format reaches the core.
+- **Drivers.** A descriptor lists the packages its launch file needs
+  (`depends: [velodyne_driver]`). Nothing is installed implicitly: `lctk plan` names a missing
+  package and the command to install it. `lctk_pipelines` itself depends on none of them.
 - **Discovery.** Descriptors are found in the project's `pipelines/` and, through the ament
   index, in any ROS package that registers them. One mechanism serves LCTK's own pipelines,
   the user's and third parties'.
@@ -308,10 +327,13 @@ Following scensim and play_launch:
    tests; retire sessions.
 5. **Distribution.** Payload builds and the front end, release workflow, `--merge-install`.
 
-## Open questions
+## Decisions
 
-- Whether `lctk.lock` records per-run state or only per-recording state, given that runs are
-  ignored by git.
-- How a live recording is named and kept when it is recorded during a solve.
-- Whether `lctk_pipelines` depends on every driver it ships an example for, or each pipeline
-  declares its driver and `lctk plan` names the missing package.
+- `lctk.lock` records recordings and exports, not runs.
+- A live recording is kept as one take per run, `<recording>@<time>`.
+- Pipelines declare their driver packages; LCTK installs none of them.
+- Pipeline descriptors sit next to their launch files, found in the project's `pipelines/` and
+  through the ament index.
+- The first formats are `autoware`, `tf` and `urdf`, each reading and writing; Kalibr, mrcal
+  and JSON writers come later.
+- `anchor:` is one top-level section shared by every format.
