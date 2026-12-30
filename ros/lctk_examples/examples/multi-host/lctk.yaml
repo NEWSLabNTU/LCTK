@@ -1,0 +1,20 @@
+# A rig spread over several hosts: two lidars and three cameras whose drivers run
+# on different machines. Cameras stream compressed (raw images do not fit through
+# 1 GbE for more than a camera or two). See README.md for clocks and domains.
+name: multi-host
+
+rig:
+  front_lidar:  { type: lidar,  model: falcon_k, topic: /front/lidar/points }
+  roof_lidar:   { type: lidar,  model: vlp32c, topic: /roof/lidar/points }
+  front_center: { type: camera, topic: /front/camera/center/image_raw/compressed, max_rate_hz: 10 }
+  roof_left:    { type: camera, topic: /roof/camera/left/image_raw/compressed, max_rate_hz: 10 }
+  roof_right:   { type: camera, topic: /roof/camera/right/image_raw/compressed, max_rate_hz: 10 }
+
+targets: [solid_600_aruco_1_v1]
+
+recordings:
+  rig: { live: auto }
+
+calibrate:
+  recordings: [rig]
+  reference: roof_lidar

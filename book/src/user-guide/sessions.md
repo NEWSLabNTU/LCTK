@@ -1,5 +1,10 @@
 # Calibration Sessions
 
+> **Calibrating a whole rig? Use a [project](./projects.md).** `lctk` runs from any
+> directory, discovers topics, and exports to Autoware, TF and URDF. Sessions remain
+> the way to run the pairwise solvers (continuous, manual, assisted) until those retire
+> (#17).
+
 A session describes one calibration run: its data source, sensors, Calibration Target,
 and the files specific to that run. Start from the closest shipped session and adapt it
 to your rig.

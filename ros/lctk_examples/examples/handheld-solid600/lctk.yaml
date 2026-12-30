@@ -1,0 +1,19 @@
+# Three sensors calibrated together from hand-held solid 600 mm board walks:
+# a VLP-32C, a Seyond Falcon and a ZED camera. Two recordings, solved jointly.
+name: handheld-solid600
+
+rig:
+  vlp32:  { type: lidar,  model: vlp32c,   topic: /velodyne_points }
+  falcon: { type: lidar,  model: falcon_k, topic: /iv_points }
+  zed:    { type: camera, max_rate_hz: 10 }
+
+targets: [solid_600_aruco_1_v1]
+
+recordings:
+  newtype_1: { bag: data://newtype_1 }
+  newtype_2: { bag: data://newtype_2 }
+
+calibrate:
+  recordings: [newtype_1, newtype_2]
+  reference: vlp32
+  solve_period_s: 15.0

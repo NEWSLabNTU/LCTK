@@ -1,0 +1,33 @@
+# A live rig: the golf cart's VLP-32C, Seyond Falcon and three cameras, calibrated
+# while its own stack runs. Every topic is stated because the sensor names do not
+# appear in them. The result goes back into the cart's Autoware sensor kit.
+name: golf-cart
+
+rig:
+  top_lidar:    { type: lidar,  model: vlp32c,   topic: /sensing/lidar/vlp32/velodyne_points }
+  seyond_lidar: { type: lidar,  model: falcon_k, topic: /sensing/lidar/falcon/iv_points }
+  left_camera:  { type: camera, topic: /sensing/camera/left/image_raw }
+  right_camera: { type: camera, topic: /sensing/camera/right/image_raw }
+  zed_camera:   { type: camera, topic: /sensing/camera/zed/rgb/color/rect/image }
+
+targets: [solid_600_aruco_1_v1]
+
+recordings:
+  cart: { live: auto }
+
+calibrate:
+  recordings: [cart]
+  reference: top_lidar
+
+# Uncomment once the paths and kit entry names match your Autoware checkout.
+# anchor: { sensor: top_lidar, from: autoware }
+# export:
+#   autoware:
+#     sensor_kit: ~/autoware/src/sensor_kit/golfcart_sensor_kit_launch/golfcart_sensor_kit_description/config/sensor_kit_calibration.yaml
+#     frames:
+#       top_lidar: velodyne_top_base_link
+#       seyond_lidar: seyond_front_base_link
+#       left_camera: camera0/camera_link
+#       right_camera: camera1/camera_link
+#       zed_camera: camera2/camera_link
+#   tf: { file: exports/static_tf.launch.py }

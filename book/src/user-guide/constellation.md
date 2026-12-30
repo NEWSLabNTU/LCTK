@@ -27,6 +27,10 @@ solver_mode: constellation
 just run constellation-solid600-handheld
 ```
 
+The same rig as an `lctk` project, runnable from any directory, is the
+`handheld-solid600` example: `lctk init --example handheld-solid600` (see
+[Projects](./projects.md)).
+
 `solver_mode=` on the command line still overrides the session's choice, and
 `ros2 launch lctk_launch session.launch.py session:=<path>` honours it the same way. A
 session with a `constellation:` section that runs in another mode gets a warning at
@@ -232,8 +236,8 @@ ros2 run lctk_constellation constellation simulate --out sim.jsonl --truth truth
 # and a session.yaml, for running the real detectors end to end
 ros2 run lctk_constellation constellation render --out rendered \
     --target $(ros2 pkg prefix lctk_launch)/share/lctk_launch/config/targets/solid_600_aruco_1_v1.json5
-just run $PWD/rendered
-ros2 run lctk_constellation constellation score rendered/out/solution.json rendered/truth.json
+lctk --project rendered run          # render writes an lctk.yaml beside the bag
+ros2 run lctk_constellation constellation score rendered/runs/latest/solution.json rendered/truth.json
 ```
 
 `--held-out N` reports cross-validated residuals. `--stability` solves each half of the session

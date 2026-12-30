@@ -257,6 +257,16 @@ test: _check-rust-tests-collectable
     # for the whole run (pytest 6.2 picks the args' nearest pyproject.toml).
     python3 -m pytest --rootdir "$PWD" setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_project/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ dist/lctk/tests/ "${validation_tests[@]}" -v --no-header
 
+# Acceptance: run the example projects end to end (ros/lctk_examples). The
+# simulation always runs and is checked against its ground truth; an example with
+# recordings runs only when LCTK_DATA_ROOT points at them. Minutes per example.
+test-examples *NAMES:
+    #!/usr/bin/env bash
+    set -eo pipefail
+    source install/setup.bash
+    OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" nice -n 10 python3 ros/lctk_examples/scripts/run_examples.py \
+        --examples ros/lctk_examples/examples {{ NAMES }}
+
 # Build the relocatable release payload for this host's ROS distro and CPU into
 # tmp/dist/out/: lctk-<version>-<distro>-<arch>.tar.xz plus its manifest entry.
 # A separate --merge-install build under tmp/dist/; build/ and install/ are not

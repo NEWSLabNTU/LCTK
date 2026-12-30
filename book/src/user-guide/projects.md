@@ -18,6 +18,24 @@ lctk plan                                # what lctk makes of it, and every gap
 lctk run                                 # calibrate; results in runs/latest/
 ```
 
+## Examples
+
+```bash
+lctk examples                                  # list them
+lctk init --example handheld-solid600 my-rig   # copy one; its README says what it needs
+```
+
+| example | what it shows |
+|---|---|
+| `simulation` | a rendered rig with ground truth: no hardware or data needed |
+| `handheld-solid600` | three sensors from two recorded walks, solved together |
+| `golf-cart` | a live rig calibrated beside its own stack, exported to Autoware |
+| `multi-host` | a live rig whose sensors sit on several hosts |
+
+Each example's README shows what a good run prints. `just test-examples` runs the
+simulation against its ground truth, and every recorded example whose data
+`LCTK_DATA_ROOT` points at.
+
 ## The files
 
 ```
@@ -165,7 +183,12 @@ the calibration graph, and records what it sees into a **take**,
 Every take is kept and locked. Solve one again with `lctk run live@latest` or
 `lctk run live@<time>`, alone or with other recordings in `calibrate.recordings`.
 
-## Sessions
+## Projects and sessions
 
-Projects replace [sessions](./sessions.md), which still work through `just` inside the
-repository while the migration completes.
+`lctk` runs Constellation, the joint solve over every sensor. The pairwise solvers
+(continuous, manual and assisted modes) are still reached through
+[sessions](./sessions.md) and `just` inside the repository; sessions retire with them
+(#17). For a whole rig, use a project.
+
+`lctk plan --live --stamps` listens to every live sensor topic and flags stamps in the
+future, large latency or drift before you calibrate.

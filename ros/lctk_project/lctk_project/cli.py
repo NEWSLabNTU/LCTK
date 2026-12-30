@@ -121,6 +121,9 @@ def _plan(args) -> int:
             print(f"  up to date: {current.relative_to(project.directory)}")
         else:
             print("  needed (no run with these inputs)")
+    if args.stamps:
+        print("stamps")
+        gaps += _check_stamps(project, resolved, args.seconds)
     if project.exports:
         print("export")
         gaps += _plan_exports(project, resolved, gaps)
@@ -130,6 +133,29 @@ def _plan(args) -> int:
             print(f"  - {gap}")
         return 1
     return 0
+
+
+def _check_stamps(
+    project: Project, resolved: list[Resolved], seconds: float
+) -> list[str]:
+    """Listen to every live sensor topic; flag future stamps, latency and drift."""
+    from lctk_launch.session_cli import _report_stamps
+    from lctk_launch.stamp_check import from_live
+
+    topics: dict[str, str] = {}
+    for r in resolved:
+        if r.kind != "live":
+            continue
+        for sensor, info in r.sensors.items():
+            topics[info.topic] = info.type
+            if project.sensors[sensor].type == "camera":
+                topics[discovery.camera_info_topic(info.topic)] = discovery.CAMERA_INFO
+    if not topics:
+        print("  nothing to check: --stamps listens to live recordings (with --live)")
+        return []
+    if _report_stamps(from_live(topics, seconds)):
+        return []
+    return ["stamps: problems above; fix clock sync before calibrating"]
 
 
 def _plan_exports(
@@ -365,6 +391,58 @@ def draft_manifest(
     }
 
 
+def examples_dir() -> Path:
+    from ament_index_python.packages import (
+        PackageNotFoundError,
+        get_package_share_directory,
+    )
+
+    try:
+        return Path(get_package_share_directory("lctk_examples")) / "examples"
+    except PackageNotFoundError as error:
+        raise ProjectError("lctk_examples is not installed") from error
+
+
+def _examples(args) -> int:
+    for example in sorted(p for p in examples_dir().iterdir() if p.is_dir()):
+        readme = example / "README.md"
+        summary = ""
+        if readme.is_file():
+            paragraphs = readme.read_text(encoding="utf-8").split("\n\n")
+            summary = " ".join(paragraphs[1].split()) if len(paragraphs) > 1 else ""
+        print(f"{example.name:<20} {summary[:100]}")
+    return 0
+
+
+def _init_example(name: str, directory: Path, local_path: Path) -> int:
+    import shutil
+
+    source = examples_dir() / name
+    if not source.is_dir():
+        known = ", ".join(
+            sorted(p.name for p in examples_dir().iterdir() if p.is_dir())
+        )
+        raise ProjectError(f"no example '{name}' (examples: {known})")
+    if not (source / MANIFEST_NAME).is_file():
+        print(f"'{name}' has no {MANIFEST_NAME} to copy: read {source / 'README.md'}")
+        return 1
+    for item in source.iterdir():
+        if item.name in ("runs", STATE_DIR, LOCK_NAME):
+            continue  # host-made; never part of an example
+        target = directory / item.name
+        if item.is_dir():
+            shutil.copytree(item, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(item, target)
+    local_path.parent.mkdir(exist_ok=True)
+    gitignore = directory / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text(GITIGNORE, encoding="utf-8")
+    print(f"copied example {name} to {directory}")
+    print(f"read {directory / 'README.md'}, then: lctk plan")
+    return 0
+
+
 def _init(args) -> int:
     directory = Path(args.dir).expanduser().resolve()
     manifest = directory / MANIFEST_NAME
@@ -375,6 +453,8 @@ def _init(args) -> int:
     local_path = directory / STATE_DIR / LOCAL_NAME
     local_path.parent.mkdir(exist_ok=True)
     local: dict = {}
+    if args.example:
+        return _init_example(args.example, directory, local_path)
     if args.from_bag:
         bag = Path(args.from_bag).expanduser().resolve()
         topics = discovery.discover_bag(bag)
@@ -450,6 +530,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also inspect the running graph for live recordings",
     )
+    p.add_argument(
+        "--stamps",
+        action="store_true",
+        help="with --live: listen to every sensor topic and check its stamps",
+    )
+    p.add_argument(
+        "--seconds", type=float, default=5.0, help="how long --stamps listens"
+    )
     p.set_defaults(func=_plan)
 
     p = sub.add_parser("init", help="write a draft lctk.yaml")
@@ -457,9 +545,15 @@ def main(argv: list[str] | None = None) -> int:
     source = p.add_mutually_exclusive_group()
     source.add_argument("--from-bag", metavar="BAG")
     source.add_argument("--from-live", action="store_true")
+    source.add_argument(
+        "--example", metavar="NAME", help="copy an example (lctk examples)"
+    )
     p.add_argument("--target", default="solid_600_aruco_1_v1")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=_init)
+
+    p = sub.add_parser("examples", help="list the example projects")
+    p.set_defaults(func=_examples)
 
     p = sub.add_parser("review", help="summarise a finished run")
     p.add_argument("run", nargs="?", help="a directory under runs/ (default: latest)")

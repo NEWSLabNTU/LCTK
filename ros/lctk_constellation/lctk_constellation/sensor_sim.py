@@ -411,7 +411,37 @@ def render(
     }
     (out / "truth.json").write_text(json.dumps(truth, indent=2))
     _write_session(out, scene, topics, paths, reference)
+    _write_project(out, scene, paths, reference)
     return truth
+
+
+def _write_project(out: Path, scene: Scene, paths: dict, reference: str) -> None:
+    """An lctk project over the rendered bag: `lctk --project <out> run`.
+
+    Topics are left to discovery (each carries its sensor's name), so the project
+    also shows what a minimal lctk.yaml looks like. Every simulated LiDAR is mounted
+    z-up like a VLP-32C, hence that model's detector preset for all of them.
+    """
+    lines = [
+        "# Rendered by lctk_constellation.sensor_sim; truth.json holds the true poses.",
+        "# Score a run with: constellation score runs/latest/solution.json truth.json",
+        "name: rendered",
+        "rig:",
+    ]
+    for s in scene.sensors:
+        model = ", model: vlp32c" if s.kind == "lidar" else ""
+        lines.append(f"  {s.name}: {{ type: {s.kind}{model} }}")
+    lines += [
+        "targets:",
+        *[f"  - {path}" for path in paths.values()],
+        "recordings:",
+        "  rendered: { bag: bag }",
+        "calibrate:",
+        f"  reference: {reference}",
+        "  solve_period_s: 20.0",
+    ]
+    (out / "lctk.yaml").write_text("\n".join(lines) + "\n")
+    (out / ".gitignore").write_text("runs/\n.lctk/\n")
 
 
 def _write_session(

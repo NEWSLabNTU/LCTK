@@ -13,6 +13,7 @@
   <depend>rosbag2_py</depend>
   <depend>rosidl_runtime_py</depend>
   <depend>python3-yaml</depend>
+  <exec_depend>lctk_examples</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

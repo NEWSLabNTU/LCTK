@@ -212,6 +212,8 @@ just
     discover topics, write `lctk.lock`, generate a session manifest per recording into
     `runs/<time>/recordings/<name>/` and launch the unchanged `session.launch.py` through
     play_launch. Guide: `book/src/user-guide/projects.md`
+  - `lctk_examples/` - Example lctk projects (`lctk examples`, `lctk init --example`);
+    `just test-examples` runs them end to end (the rendered simulation against its truth)
   - `lctk_target/` - ROS-free validated Target Definition loader and board-local ArUco
     geometry (`load_target`, `TargetIdentity`), shared by the solvers, `lctk_launch` and
     `aruco_generator_node`
