@@ -183,3 +183,19 @@ def test_the_shipped_constellation_sessions_state_their_mode():
     for name in ("constellation-solid600-handheld", "multi-host-example"):
         text = (SESSIONS / name / "session.yaml").read_text()
         assert "\nsolver_mode: constellation\n" in text, name
+
+
+def test_the_tree_goes_to_tf_static_unless_moved(tmp_path):
+    """#166: lctk moves the solved tree off /tf_static on a live stack."""
+    plan = build_node_plan(
+        parse_config(str(MULTI)), RunSettings(solver_mode="constellation")
+    )
+    assert _solver(plan).remappings == ()
+    path = _with_section(tmp_path, "constellation:\n  tf_topic: /lctk/tf_static\n")
+    plan = build_node_plan(parse_config(path), RunSettings(solver_mode="constellation"))
+    assert _solver(plan).remappings == (("/tf_static", "/lctk/tf_static"),)
+
+
+def test_a_relative_tf_topic_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="tf_topic"):
+        parse_config(_with_section(tmp_path, "constellation:\n  tf_topic: tf\n"))

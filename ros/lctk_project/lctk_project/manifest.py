@@ -155,6 +155,10 @@ def session_manifest(
     }
     if settings.reference:
         constellation["reference"] = settings.reference
+    tf = project.exports.get("tf")
+    if not (tf is not None and tf.publish):
+        # Off /tf_static unless asked: a live stack publishes its own sensor TF.
+        constellation["tf_topic"] = "/lctk/tf_static"
     for key in ("solve_period_s", "min_observations", "final_after_idle_s"):
         value = getattr(settings, key)
         if value is not None:

@@ -258,6 +258,9 @@ class ConstellationSettings:
     # unless review_bind_host says otherwise.
     review_port: int = 8090
     review_bind_host: str = "127.0.0.1"
+    # Where the solved tree is published. `lctk` moves it off /tf_static on a live
+    # stack, whose own sensor-kit TF it must not compete with (#166).
+    tf_topic: str = "/tf_static"
 
 
 @dataclass
@@ -586,6 +589,9 @@ class CalibrationConfigParser:
             raise ValueError("constellation.solve_period_s must be > 0")
         if float(resolved.get("final_after_idle_s", 10.0)) <= 0:
             raise ValueError("constellation.final_after_idle_s must be > 0")
+        tf_topic = resolved.get("tf_topic", "/tf_static")
+        if not isinstance(tf_topic, str) or not tf_topic.startswith("/"):
+            raise ValueError("constellation.tf_topic must be an absolute topic name")
         self._constellation = ConstellationSettings(**resolved)
 
     def _parse_sync(self, sync_config: dict | None) -> None:

@@ -10,6 +10,7 @@ lctk version              which LCTK is running, from where
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import discovery
+from . import discovery, exporting
 from .local import LOCAL_NAME, LocalSettings, load_local
 from .lock import read_lock, write_lock
 from .manifest import lctk_launch_share, session_manifest
@@ -120,12 +121,74 @@ def _plan(args) -> int:
             print(f"  up to date: {current.relative_to(project.directory)}")
         else:
             print("  needed (no run with these inputs)")
+    if project.exports:
+        print("export")
+        gaps += _plan_exports(project, resolved, gaps)
     if gaps:
         print("gaps")
         for gap in gaps:
             print(f"  - {gap}")
         return 1
     return 0
+
+
+def _plan_exports(
+    project: Project, resolved: list[Resolved], gaps: list[str]
+) -> list[str]:
+    """What each export would write, against the run it would come from."""
+    run = None
+    if not gaps and not any(r.kind == "live" for r in resolved):
+        run = up_to_date(project, run_fingerprint(project, resolved))
+    note = ""
+    if run is None:
+        last = latest_run(project)
+        if last is None or read_run_info(last).get("status") != "final":
+            print("  after calibrate (no finished run to compare yet)")
+            return []
+        run, note = last, f" (from {last.name}; a new run may differ)"
+    try:
+        for rendered in exporting.render_all(project, run):
+            for line in exporting.describe(rendered, project):
+                print(
+                    line
+                    + (
+                        note
+                        if line.startswith("  ") and not line.startswith("    ")
+                        else ""
+                    )
+                )
+    except ProjectError as error:
+        return [f"export: {error}"]
+    return []
+
+
+def _export(project: Project, run: Path, anyway: bool = False) -> None:
+    if not project.exports:
+        return
+    level = (
+        (json.loads((run / "solution.json").read_text()).get("verdict") or {}).get(
+            "level"
+        )
+        if (run / "solution.json").is_file()
+        else None
+    )
+    if level == "not usable" and not anyway:
+        print(
+            "not exported: the verdict is 'not usable'. Fix the reasons above and run "
+            "again, or pass --export-anyway"
+        )
+        return
+    for rendered, written in exporting.export_all(project, run):
+        try:
+            where = rendered.path.relative_to(project.directory)
+        except ValueError:
+            where = rendered.path
+        if written:
+            print(f"exported {rendered.spec.format} -> {where}")
+            for change in rendered.changes:
+                print(f"    {change.describe()}")
+        else:
+            print(f"export {rendered.spec.format} -> {where}: up to date")
 
 
 def _run(args) -> int:
@@ -149,6 +212,7 @@ def _run(args) -> int:
         if current is not None:
             print(f"up to date: {current.relative_to(project.directory)}")
             print(f"verdict: {verdict_line(current)}")
+            _export(project, current, args.export_anyway)
             return 0
     run = calibrate(project, local, resolved, fingerprint)
     # A live recording became a take: lock it like any other bag.
@@ -170,6 +234,7 @@ def _run(args) -> int:
             print(f"kept take {r.name}; solve it again with `lctk run {r.name}`")
     print(f"result: {run.relative_to(project.directory)}")
     print(f"verdict: {verdict_line(run)}")
+    _export(project, run, args.export_anyway)
     return 0
 
 
@@ -371,6 +436,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="bring everything up to date")
     p.add_argument("recordings", nargs="*", help="default: calibrate.recordings")
     p.add_argument("--force", action="store_true", help="run even if up to date")
+    p.add_argument(
+        "--export-anyway",
+        action="store_true",
+        help="write the exports even when the verdict is 'not usable'",
+    )
     p.set_defaults(func=_run)
 
     p = sub.add_parser("plan", help="what run would do, and every gap")

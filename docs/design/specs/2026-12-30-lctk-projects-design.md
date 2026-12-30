@@ -273,10 +273,18 @@ have is both input and output.
 | `urdf` | a URDF or xacro | a xacro snippet of fixed joints |
 | `kalibr`, `mrcal`, JSON | | later |
 
-Further formats register through Python entry points (`lctk.formats`).
+Further formats register through Python entry points (`lctk.formats`) (not yet built).
+
+A result whose verdict is "not usable" is not exported unless `lctk run --export-anyway`
+says so: writing it into a stack's calibration would do harm that is easy to miss.
+
+The current calibration as the solve's starting guess is not built: Constellation's
+initialisation is good enough unaided on every recording so far, and seeding it would need
+the solver to accept prior poses.
 
 **TF on a live stack.** A run publishes to `/tf_static` only when `export.tf.publish: true`.
-Otherwise it publishes under `/lctk/`, which the review page and RViz show, so it never
+Otherwise the solver's `/tf_static` is remapped to `/lctk/tf_static`
+(`constellation.tf_topic` in the generated session), which the review page and RViz show, so it never
 competes with a stack's own sensor-kit TF.
 
 ## Distribution

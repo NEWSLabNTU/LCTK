@@ -109,6 +109,52 @@ A bag recording ends by itself: the run stops once the final solve is written, a
 seconds after playback ends. A run is reused when the rig, targets, `calibrate` section,
 recordings and LCTK version are all unchanged.
 
+## Anchor and exports
+
+A solution places every sensor relative to its reference sensor. To write it into
+another stack, tell lctk where that sensor sits in the vehicle (`anchor:`, one for the
+rig) and where results go (`export:`):
+
+```yaml
+anchor: { sensor: top_lidar, from: autoware }
+
+export:
+  autoware:
+    sensor_kit: ~/autoware/.../sensor_kit_calibration.yaml
+    frames: { top_lidar: velodyne_top_base_link, front_lidar: front_lidar_base_link,
+              cam0: camera0/camera_link }
+  tf:   { file: exports/static_tf.launch.py }   # or .yaml; publish: true, see below
+  urdf: { file: exports/sensors.urdf.xacro }
+```
+
+- **`anchor.from`** says where the anchor sensor's pose already lives:
+  - `autoware`: its entry in `export.autoware.sensor_kit` (the parent is the kit frame,
+    `sensor_kit_base_link` unless `kit_frame:` says otherwise). That entry is the measured
+    reference and is never rewritten;
+  - `urdf`: the fixed joint whose child is the sensor's frame, in `anchor.file`;
+  - `tf`: a transforms YAML in `anchor.file`, or, without a file, the live TF tree from
+    `anchor.parent` to the sensor's frame;
+  - `value`: `parent:` plus `value: {xyz: [x, y, z], rpy: [r, p, y]}` (metres, radians).
+  
+  `link:` names the sensor in the source when it differs from its header frame. Without an
+  anchor, the reference sensor's frame is the parent.
+- **Frames.** `tf` and `urdf` name each sensor by the `frame_id` its messages carry, as
+  recorded in `lctk.lock`; `frames:` maps a sensor to another name. The Autoware format
+  writes cameras as `camera_link` (REP-103), converting from the optical frame the camera
+  publishes; the other formats keep the optical frame.
+- **`lctk plan`** shows, per export, what would change, per sensor in degrees, millimetres
+  and sigmas of the solution's own uncertainty, before anything is written.
+- **`lctk run`** writes every export after calibrating (or reusing an unchanged run). A file
+  lctk replaces is kept once as `<file>.bak`; the Autoware file keeps its comments.
+  `lctk.lock` records each written file's sha256 and the run it came from.
+- **A "not usable" result is not exported.** `lctk run --export-anyway` overrides that.
+
+### TF while calibrating
+
+The solver publishes the tree it solves while it runs. On a live stack that publishes
+its own sensor-kit TF, the two would compete, so lctk publishes it on `/lctk/tf_static`
+instead. Set `export.tf.publish: true` to publish on `/tf_static`.
+
 ## Live rigs
 
 With your stack running, `lctk run live` discovers the sensor topics in the graph, starts

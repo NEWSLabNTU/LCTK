@@ -300,6 +300,11 @@ def _constellation_solver(pipeline, log_arguments) -> list[PlanEntry]:
             parameters={"graph_json": json.dumps(graph)},
             arguments=log_arguments,
             sigterm_timeout=CONSTELLATION_SHUTDOWN_S,
+            remappings=(
+                ()
+                if pipeline.constellation.tf_topic == "/tf_static"
+                else (("/tf_static", pipeline.constellation.tf_topic),)
+            ),
         ),
     ]
 

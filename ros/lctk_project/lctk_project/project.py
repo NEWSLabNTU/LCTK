@@ -21,7 +21,16 @@ STATE_DIR = ".lctk"
 
 SENSOR_TYPES = ("lidar", "camera")
 
-_TOP_KEYS = {"name", "description", "rig", "targets", "recordings", "calibrate"}
+_TOP_KEYS = {
+    "name",
+    "description",
+    "rig",
+    "targets",
+    "recordings",
+    "calibrate",
+    "anchor",
+    "export",
+}
 _LIDAR_KEYS = {"type", "model", "topic", "detector"}
 _CAMERA_KEYS = {"type", "topic", "max_rate_hz"}
 _RECORDING_KEYS = {"bag", "live", "topics"}
@@ -76,6 +85,8 @@ class Project:
     recordings: dict[str, Recording]
     calibrate: CalibrateSettings
     raw: dict  # the parsed manifest, for fingerprints
+    anchor: object = None  # formats.Anchor | None
+    exports: dict = field(default_factory=dict)  # format name -> formats.ExportSpec
 
     @property
     def manifest(self) -> Path:
@@ -261,6 +272,10 @@ def parse_project(raw: dict, directory: Path) -> Project:
         for name, value in recordings_raw.items()
     }
     calibrate = _parse_calibrate(raw.get("calibrate"), recordings, sensors)
+    from . import formats
+
+    exports = formats.parse_exports(raw.get("export"), set(sensors))
+    anchor = formats.parse_anchor(raw.get("anchor"), set(sensors), exports)
     return Project(
         directory=directory,
         name=str(raw.get("name") or directory.name),
@@ -269,6 +284,8 @@ def parse_project(raw: dict, directory: Path) -> Project:
         recordings=recordings,
         calibrate=calibrate,
         raw=raw,
+        anchor=anchor,
+        exports=exports,
     )
 
 
