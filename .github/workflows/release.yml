@@ -1,0 +1,169 @@
+# Release: payloads to a GitHub release, then the pip front end.
+#
+# UNTESTED: written without being run. Expect the first run to need fixes, in
+# particular the dependency install in the payload job.
+#
+# - A `v*` tag (v3.1.0) is a stable release. The tag must equal
+#   dist/lctk/src/lctk/__init__.py's __version__ without the "v"; the wheel goes
+#   to PyPI after the GitHub release exists.
+# - The nightly schedule (and a manual run) publishes a GitHub pre-release
+#   `nightly-<stamp>` with version `<base>.dev<stamp>`, wheel attached. Nightlies
+#   are not uploaded to PyPI.
+#
+# Each payload is built natively per CPU (no emulation) inside the ROS distro's
+# own container, by setup/dist/build-payload.sh, then checked by
+# setup/dist/check-relocation.sh. The wheel carries manifest.json naming every
+# payload's URL, size and sha256.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          base=$(sed -n 's/^__version__ *= *"\(.*\)"/\1/p' dist/lctk/src/lctk/__init__.py)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            if [[ "${tag#v}" != "$base" ]]; then
+              echo "::error::tag $tag does not match __version__ $base"
+              exit 1
+            fi
+            echo "version=$base" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            stamp=$(date -u +%Y%m%d%H%M)
+            echo "version=${base%%.dev*}.dev$stamp" >> "$GITHUB_OUTPUT"
+            echo "tag=nightly-$stamp" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  payload:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble]
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: ros:${{ matrix.distro }}-ros-base
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      URL_BASE: https://github.com/${{ github.repository }}/releases/download/${{ needs.meta.outputs.tag }}
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git curl ca-certificates xz-utils \
+            python3-pip clang libclang-dev llvm-dev libstdc++-12-dev \
+            libopencv-dev python3-opencv libeigen3-dev libomp-dev libtbb-dev libfmt-dev \
+            libsfcgal-dev ros-${{ matrix.distro }}-test-msgs
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Rust and colcon-cargo-ros2
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          pip3 install "colcon-cargo-ros2>=0.5.6"
+      - name: ROS dependencies
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          rosdep update
+          rosdep install --from-paths ros --ignore-src -y \
+            --skip-keys "rclrs ament_python calibration_evaluator ament_cargo"
+      - name: Build payload
+        shell: bash
+        env:
+          ROS_DISTRO: ${{ matrix.distro }}
+          OPENCV_PKGCONFIG_NAME: opencv4
+          PARALLEL_WORKERS: "4"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" dist/lctk/src/lctk/__init__.py
+          setup/dist/build-payload.sh --version "$VERSION" --url-base "$URL_BASE" --out out
+      - name: Check relocation
+        shell: bash
+        run: setup/dist/check-relocation.sh out/lctk-*.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payload-${{ matrix.distro }}-${{ matrix.runner }}
+          path: out/*
+
+  release:
+    needs: [meta, payload]
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      TAG: ${{ needs.meta.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Manifest
+        run: |
+          sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" dist/lctk/src/lctk/__init__.py
+          python3 setup/dist/merge-manifest.py --version "$VERSION" \
+            --out dist/lctk/src/lctk/manifest.json out/*.json
+          cat dist/lctk/src/lctk/manifest.json
+      - name: Wheel
+        run: |
+          python3 -m pip install build
+          python3 -m build --wheel --sdist --outdir wheel dist/lctk
+      - name: GitHub release
+        run: |
+          flags=()
+          if [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]]; then
+            flags+=(--prerelease --target "$GITHUB_SHA")
+          else
+            flags+=(--verify-tag)
+          fi
+          gh release create "$TAG" "${flags[@]}" --title "LCTK $VERSION" \
+            --notes "pip install lctk==$VERSION" \
+            out/*.tar.xz dist/lctk/src/lctk/manifest.json wheel/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: wheel/*
+
+  pypi:
+    # Stable tags only, and only after the GitHub release holds the payloads the
+    # wheel's manifest points at.
+    needs: [meta, release]
+    if: needs.meta.outputs.prerelease == 'false'
+    runs-on: ubuntu-22.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: wheel
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: wheel
