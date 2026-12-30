@@ -8,6 +8,7 @@
 
 ## Install and try LCTK
 
+- [Installing with pip](./user-guide/install-pip.md)
 - [Installation](./user-guide/installation.md)
 - [Quick Start](./user-guide/quickstart.md)
 - [LiDAR-Camera Workshop](./user-guide/lidar-camera-workshop.md)

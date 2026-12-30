@@ -219,7 +219,10 @@ just
     recovery, freshness/skew checks and operator diagnosis for the maintained solvers
   - `conflux/` - Git submodule (jerry73204/conflux): message synchronizer used by all solvers
     (`conflux_cpp` builds `libconflux_ffi.so`, `conflux_py` wraps it via ctypes)
-- **`setup/`**: Development environment setup scripts
+- **`setup/`**: Development environment setup scripts; `setup/dist/` builds and checks the
+  release payload
+- **`dist/lctk/`**: The pip front end (`pip install lctk`): pure Python, no ROS imports; see
+  Distribution below
 - **`book/`**: Documentation (mdbook with mermaid diagrams)
 - **`docs/`**: Engineering docs — `design/specs/` (design docs), `adr/` (architecture
   decisions), `dependency-updates.md` (dependency procedure and advisory log). Issues and phase
@@ -268,6 +271,9 @@ just lint       # Everything (runs the two below; clippy takes minutes)
 just lint-rust  # Rust only: nightly rustfmt + clippy
 just lint-py    # Python only: ruff. Seconds -- what to run while iterating
 just audit      # cargo-audit for RUSTSEC advisories (runs in the sourced build env)
+just payload    # release payload for this distro/CPU into tmp/dist/out (own build base)
+just check-payload  # unpack the payload elsewhere; run nodes, interfaces, a launch file
+just wheel      # the front end's wheel, built in a venv under tmp/
 
 just sessions       # List the shipped sessions
 just check <name>   # Validate a session without launching a graph
@@ -349,6 +355,33 @@ Two traps when checking this by hand:
 New ROS packages are not picked up automatically. Add the test directory to the `pytest`
 invocation in the `test` recipe, then run the break-an-assertion check to confirm it is
 actually wired in.
+
+## Distribution
+
+`pip install lctk` installs `dist/lctk/`, a pure-Python front end. It downloads the
+**payload** for this host's ROS distro and CPU -- a relocatable `colcon build
+--merge-install` of the workspace, `lctk-<version>-<distro>-<arch>.tar.xz` -- from the
+GitHub release named in the wheel's `manifest.json`, checks size, sha256 and the payload's
+own `payload.json`, and unpacks it into `$LCTK_HOME/<version>/<distro>-<arch>`. It answers
+`install`, `version` and `exec` itself and runs every other command as the payload's
+`lib/lctk_project/lctk` with the payload on `AMENT_PREFIX_PATH`, `LD_LIBRARY_PATH`,
+`PYTHONPATH` and `PATH`. Guide: `book/src/user-guide/install-pip.md`; design: the
+Distribution section of `docs/design/specs/2026-12-30-lctk-projects-design.md`.
+
+- **One version.** `__version__` in `dist/lctk/src/lctk/__init__.py` is the front end's and
+  the payload's version; `build-payload.sh` reads it and the front end refuses a payload
+  whose `payload.json` says otherwise.
+- **`just payload` never touches `build/` or `install/`.** It builds into `tmp/dist/` and
+  saves and restores the cargo configs colcon-cargo-ros2 writes into the source tree, so
+  `just build` keeps working afterwards. It still rewrites `Cargo.lock`; revert that.
+- **Build it from a standalone checkout, not a git worktree nested inside another
+  checkout** (e.g. `.claude/worktrees/...`). Cargo reads every `.cargo/config.toml` and
+  `Cargo.toml` up the directory tree: the outer checkout's `rustflags` get merged in (its
+  absolute RPATHs end up in the binaries) and `conflux_cpp`'s FFI crate is claimed by the
+  outer workspace ("current package believes it's in a workspace when it's not").
+- `.github/workflows/release.yml` builds payloads per distro/CPU in the distro's container,
+  makes the GitHub release (`v*` tags stable, nightly schedule pre-release), and uploads the
+  wheel to PyPI for stable tags only. It has not been run yet.
 
 ## Known Issues
 
