@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lctk"
+dynamic = ["version"]
+description = "LiDAR and Camera Toolkit: installs and runs the LCTK payload for this host's ROS 2"
+readme = "README.md"
+requires-python = ">=3.8"
+license = "MIT"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/NEWSLabNTU/LCTK"
+
+[project.scripts]
+lctk = "lctk.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "lctk.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lctk = ["manifest.json"]

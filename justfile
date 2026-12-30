@@ -157,8 +157,8 @@ lint-rust:
 # Fast: seconds, not minutes. What to run while iterating on Python.
 # Lint Python (ruff check + format)
 lint-py:
-    ruff check ros/
-    ruff format --check ros/
+    ruff check ros/ dist/
+    ruff format --check ros/ dist/
 
 # Check that every relative link in the docs resolves.
 # Part of the release gate: a link that rots after a file moves or is deleted
@@ -253,7 +253,31 @@ test: _check-rust-tests-collectable
     if [[ -d ros/lctk_extrinsic_validation/test ]]; then
         validation_tests+=(ros/lctk_extrinsic_validation/test/)
     fi
-    python3 -m pytest setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_project/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ "${validation_tests[@]}" -v --no-header
+    python3 -m pytest setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_project/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ dist/lctk/tests/ "${validation_tests[@]}" -v --no-header
+
+# Build the relocatable release payload for this host's ROS distro and CPU into
+# tmp/dist/out/: lctk-<version>-<distro>-<arch>.tar.xz plus its manifest entry.
+# A separate --merge-install build under tmp/dist/; build/ and install/ are not
+# touched. Slow (a full release build). Extra arguments reach the script, e.g.
+# `just payload --skip-build` to repack the last build.
+payload *ARGS:
+    nice -n 10 env CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" \
+        setup/dist/build-payload.sh {{ ARGS }}
+
+# Check that the last payload build runs from somewhere else: unpacks it into a
+# scratch directory and runs a Python node, a Rust node, an interface lookup and
+# a launch file resolution through the front end's environment.
+check-payload *ARGS:
+    setup/dist/check-relocation.sh {{ ARGS }}
+
+# Build the pip front end's wheel into tmp/dist/wheel/ (in a venv under tmp/, so
+# nothing is pip-installed into the system or user site).
+wheel:
+    #!/usr/bin/env bash
+    set -eo pipefail
+    python3 -m venv tmp/dist/venv
+    tmp/dist/venv/bin/pip install -q --upgrade pip build
+    tmp/dist/venv/bin/python -m build --wheel --outdir tmp/dist/wheel dist/lctk
 
 # Launch a session's data playback only: just sample-data [<path-or-name>]
 #

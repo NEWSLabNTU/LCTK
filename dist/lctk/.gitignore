@@ -1,0 +1,3 @@
+/build/
+/src/*.egg-info/
+/src/lctk/manifest.json
