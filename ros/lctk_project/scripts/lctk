@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""lctk on PATH; the same as `ros2 run lctk_project lctk`."""
+import sys
+
+from lctk_project.cli import main
+
+sys.exit(main())

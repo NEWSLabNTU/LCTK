@@ -207,6 +207,11 @@ just
   - `lctk_autoware_export/` - Exports a solved extrinsic into Autoware `sensor_kit_calibration.yaml`
   - `lctk_sample_data/` - Sample data playback (pcap + avi), plus gitignored recorded
     `bags/TWO_LIDAR_*` (two-LiDAR: VLP-32C + solid-state Falcon; see `bags/README.md`)
+  - `lctk_project/` - The `lctk` command (Projects track, #165): a project is any directory
+    with one `lctk.yaml` (rig, targets, recordings, calibrate); `lctk plan`/`lctk run`
+    discover topics, write `lctk.lock`, generate a session manifest per recording into
+    `runs/<time>/recordings/<name>/` and launch the unchanged `session.launch.py` through
+    play_launch. Guide: `book/src/user-guide/projects.md`
   - `lctk_target/` - ROS-free validated Target Definition loader and board-local ArUco
     geometry (`load_target`, `TargetIdentity`), shared by the solvers, `lctk_launch` and
     `aruco_generator_node`

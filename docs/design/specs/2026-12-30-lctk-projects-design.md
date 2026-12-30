@@ -114,7 +114,7 @@ hosts unchanged.
 rig:
   top_lidar:   { type: lidar,  model: vlp32c }
   front_lidar: { type: lidar,  model: falcon_k }
-  cam0:        { type: camera, intrinsics: intrinsics/cam0.yaml }   # only if the data has none
+  cam0:        { type: camera }
 
 targets: [solid_600_aruco_1_v1]
 
@@ -143,7 +143,8 @@ Rules:
 
 - **Topics are discovered, and stated only when discovery cannot decide.** A sensor's topic
   is matched by message type and the `frame_id` in its headers; a recording may add
-  `topics: { cam0: /other/image }` where it differs. What discovery decided is written to
+  `topics: { cam0: /other/image }` where it differs, or a sensor `topic:` that holds for
+  every recording. What discovery decided is written to
   `lctk.lock`, so it is visible and reviewed in a diff.
 - **Detector tuning comes from the target and the sensor's `model`.** A sensor may name a
   `detector:` file to override it.
@@ -175,7 +176,7 @@ run in a committed file would make the lock change on every run.
 lctk run [recording...]   # bring everything up to date: preprocess, check, calibrate, export
 lctk plan                 # what run would do, and every gap, without doing anything
 lctk init [dir] [--from-bag B | --from-live | --example NAME]   # write a draft lctk.yaml
-lctk review [run]         # reopen the review page on a finished run
+lctk review [run]         # summarise a finished run (reopening its review page: later)
 lctk version              # LCTK version, payload, ROS distro, where each is installed
 ```
 
@@ -310,8 +311,9 @@ Following scensim and play_launch:
 
 - The pairwise solvers. `lctk` runs Constellation only; assisted, manual and continuous modes
   stay reachable through `just` until Phase 3 of the Constellation track retires them.
-- Intrinsic calibration. A camera without camera_info needs a file in `intrinsics/`;
-  estimating intrinsics from the board is a later addition.
+- Intrinsic calibration. Phase 1 requires CameraInfo in the recording; a camera without it
+  gets its intrinsics from a pipeline (phase 3), which may publish CameraInfo from a file in
+  `intrinsics/`. Estimating intrinsics from the board is a later addition.
 - A `.deb` channel and Docker images.
 
 ## Phases

@@ -25,6 +25,7 @@
 
 ## Integrate a rig
 
+- [Projects (lctk)](./user-guide/projects.md)
 - [Calibration Sessions](./user-guide/sessions.md)
 - [Configuration](./user-guide/configuration.md)
 
