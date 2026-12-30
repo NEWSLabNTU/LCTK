@@ -255,7 +255,7 @@ test: _check-rust-tests-collectable
     fi
     # --rootdir: dist/lctk/pyproject.toml would otherwise become pytest's rootdir
     # for the whole run (pytest 6.2 picks the args' nearest pyproject.toml).
-    python3 -m pytest --rootdir "$PWD" setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_project/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ dist/lctk/tests/ "${validation_tests[@]}" -v --no-header
+    python3 -m pytest --rootdir "$PWD" setup/test/ ros/lctk_target/test/ ros/lctk_launch/test/ ros/lctk_sync/test/ ros/lidar_to_camera_solver/test/ ros/lidar_to_lidar_solver/test/ ros/lctk_quality/test/ ros/lctk_constellation/test/ ros/lctk_project/test/ ros/lctk_pipelines/test/ ros/lctk_autoware_export/test/ ros/calibration_judge/test/ dist/lctk/tests/ "${validation_tests[@]}" -v --no-header
 
 # Acceptance: run the example projects end to end (ros/lctk_examples). The
 # simulation always runs and is checked against its ground truth; an example with

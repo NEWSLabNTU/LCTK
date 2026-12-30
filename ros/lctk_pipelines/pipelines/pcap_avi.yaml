@@ -1,0 +1,29 @@
+# A Velodyne pcap and a video file played together: LCTK's sample data, and any
+# rig recorded the same way. It includes the velodyne_pcap and video pipelines,
+# so the two files share one playback clock.
+description: >
+  A Velodyne pcap and a video file (with a camera_info YAML) started together.
+  Publishes /sensing/lidar/<lidar>/pointcloud_raw (frame <lidar>) and
+  /sensing/camera/<camera>/image_raw + camera_info (frame <camera>_optical_frame).
+launch: pcap_avi.launch.py
+args:
+  pcap:        { required: true, kind: file }
+  video:       { required: true, kind: file }
+  camera_info: { required: true, kind: file }
+  model:       { default: VLP32C, choices: [VLP16, VLP32C, VLS128] }
+  lidar:       { default: lidar, description: the rig's lidar name }
+  camera:      { default: camera, description: the rig's camera name }
+  rpm:         { default: "600" }
+  port:        { default: "2368" }
+  decode:      { default: decodebin }
+publishes:
+  - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
+  - { type: sensor_msgs/msg/Image, sensor_type: camera }
+  - { type: sensor_msgs/msg/CameraInfo, sensor_type: camera_info }
+time: guessed
+time_note: >
+  Both files are stamped by one playback clock, so the lidar and camera stay
+  aligned as well as the two files' starts were; that alignment is the
+  recording's, not a measured one.
+depends: [velodyne_driver, velodyne_pointcloud, gscam]
+exclude: [".*/velodyne_packets"]

@@ -1,0 +1,24 @@
+# A video file to Image + CameraInfo, through gscam (GStreamer).
+#
+# Copy it into your project's pipelines/ to change the decoder or the camera's
+# topic layout.
+description: >
+  A video file (avi, mp4, mkv: anything GStreamer's decodebin opens) played once
+  through gscam, with intrinsics from a camera_info YAML. Publishes
+  /sensing/camera/<sensor>/image_raw and camera_info, frame_id <sensor>_optical_frame.
+launch: video.launch.py
+args:
+  video:       { required: true, kind: file }
+  camera_info: { required: true, kind: file, description: a ROS camera_info YAML (intrinsics/<cam>.yaml) }
+  sensor:      { default: camera, description: names the topics and frame_id; use the rig's sensor name }
+  decode:      { default: decodebin, description: the GStreamer elements between filesrc and videoconvert }
+publishes:
+  - { type: sensor_msgs/msg/Image, sensor_type: camera }
+  - { type: sensor_msgs/msg/CameraInfo, sensor_type: camera_info }
+# gscam stamps each frame when it is decoded, paced by the file's frame times.
+# Most video files carry no trustworthy absolute start time anyway.
+time: guessed
+time_note: >
+  Played in the same pipeline as a lidar (see pcap_avi), both share the playback
+  clock and stay aligned as well as the two files' starts were.
+depends: [gscam]

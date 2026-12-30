@@ -1,0 +1,22 @@
+# A folder of images named by their timestamps to Image + CameraInfo.
+#
+# File names carry the time: `1700000000.123456.png` (seconds) or
+# `1700000000123456789.jpg` (nanoseconds); anything else in the folder is ignored.
+# This is the one shipped pipeline with absolute time, because the stamps are the
+# ones whoever wrote the folder recorded.
+description: >
+  A folder of timestamp-named images (png, jpg, bmp, tif) published in stamp
+  order at their recorded pace, with intrinsics from a camera_info YAML.
+  Publishes /sensing/camera/<sensor>/image_raw and camera_info, frame_id
+  <sensor>_optical_frame.
+launch: image_folder.launch.py
+args:
+  folder:      { required: true, kind: dir }
+  camera_info: { required: true, kind: file }
+  sensor:      { default: camera, description: names the topics and frame_id; use the rig's sensor name }
+  rate:        { default: "1.0", description: playback speed relative to the stamps }
+publishes:
+  - { type: sensor_msgs/msg/Image, sensor_type: camera }
+  - { type: sensor_msgs/msg/CameraInfo, sensor_type: camera_info }
+time: absolute
+depends: [lctk_pipelines]

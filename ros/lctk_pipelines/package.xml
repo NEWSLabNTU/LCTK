@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lctk_pipelines</name>
+  <version>0.1.0</version>
+  <description>Example LCTK pipelines: launch files that turn raw files (pcap, video, image folders) into sensor topics, each with a descriptor lctk reads. They double as templates.</description>
+  <maintainer email="lctk@ntu.edu.tw">NEWSLAB NTU</maintainer>
+  <license>MIT</license>
+
+  <!--
+    Deliberately no dependency on any driver (velodyne_driver, gscam, innovusion):
+    each pipeline's descriptor names the packages it needs, and `lctk plan` reports
+    the ones that are missing. What is listed here serves image_folder_publisher,
+    the one node this package ships.
+  -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

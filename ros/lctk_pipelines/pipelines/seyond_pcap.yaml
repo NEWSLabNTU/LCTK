@@ -1,0 +1,21 @@
+# A Seyond (Innovusion) pcap to PointCloud2, through Seyond's `innovusion` ROS
+# driver. UNTESTED in LCTK: no Seyond pcap was at hand when it was written. Treat it
+# as a template; check the driver's parameters against your driver release.
+description: >
+  A Seyond/Innovusion pcap (Falcon, Robin) played through the innovusion driver's
+  pcap mode. Publishes /sensing/lidar/<sensor>/pointcloud_raw with frame_id
+  <sensor>. Untested: no Seyond pcap was available to verify it.
+launch: seyond_pcap.launch.py
+args:
+  pcap:       { required: true, kind: file }
+  sensor:     { default: lidar, description: names the topic and frame_id; use the rig's sensor name }
+  lidar_name: { default: falcon, choices: [falcon, robin] }
+  udp_port:   { default: "8010", description: the UDP port the capture was recorded on }
+publishes:
+  - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
+time: guessed
+depends:
+  - package: innovusion
+    install: >
+      not in the ROS apt repositories; build Seyond's ROS driver from the SDK
+      Seyond supplies with the sensor

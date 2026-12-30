@@ -1,0 +1,27 @@
+# A Velodyne pcap file to PointCloud2, through the velodyne driver.
+#
+# A template as much as a pipeline: to read another lidar's packet capture, copy
+# this file and its launch file into your project's pipelines/, change the driver
+# nodes, and name it `pipeline: <name>` in lctk.yaml.
+description: >
+  A Velodyne pcap (VLP-16, VLP-32C, VLS-128) played once through velodyne_driver
+  and velodyne_pointcloud. Publishes /sensing/lidar/<sensor>/pointcloud_raw with
+  frame_id <sensor>.
+launch: velodyne_pcap.launch.py
+args:
+  pcap:   { required: true, kind: file, description: the packet capture }
+  model:  { required: true, choices: [VLP16, VLP32C, VLS128] }
+  sensor: { default: lidar, description: names the topic and frame_id; use the rig's sensor name }
+  rpm:    { default: "600" }
+  port:   { default: "2368", description: the UDP port the capture was recorded on }
+publishes:
+  - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
+# The driver stamps each packet when it reads it from the file, at the file's
+# own pace. Timing within the capture is kept; its start is the moment of play.
+time: guessed
+time_note: >
+  Sensors played by one pipeline share that clock, so they stay aligned with each
+  other; sensors from separate pipelines or recordings do not.
+depends: [velodyne_driver, velodyne_pointcloud]
+# The packets are an intermediate; the recording keeps the clouds.
+exclude: [".*/velodyne_packets"]
