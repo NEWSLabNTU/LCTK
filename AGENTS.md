@@ -211,7 +211,14 @@ just
     with one `lctk.yaml` (rig, targets, recordings, calibrate); `lctk plan`/`lctk run`
     discover topics, write `lctk.lock`, generate a session manifest per recording into
     `runs/<time>/recordings/<name>/` and launch the unchanged `session.launch.py` through
-    play_launch. Guide: `book/src/user-guide/projects.md`
+    play_launch. Guide: `book/src/user-guide/projects.md`. A `pipeline:` recording (#167)
+    is preprocessed once into `.lctk/cache/pipelines/<key>/` (`lctk_project/preprocess.py`)
+  - `lctk_pipelines/` - Example pipelines for `lctk` projects: raw files to topics
+    (`velodyne_pcap`, `video`, `pcap_avi`, `image_folder`, untested `seyond_pcap`), each a
+    launch file plus a descriptor in `share/lctk_pipelines/pipelines/`. Depends on none of
+    their drivers: descriptors name them and `lctk plan` reports what is missing. The video
+    pipelines use `decodebin`; the sample session's `avdec_mpeg4` needs gstreamer1.0-libav,
+    which this host lacks
   - `lctk_examples/` - Example lctk projects (`lctk examples`, `lctk init --example`);
     `just test-examples` runs them end to end (the rendered simulation against its truth)
   - `lctk_target/` - ROS-free validated Target Definition loader and board-local ArUco

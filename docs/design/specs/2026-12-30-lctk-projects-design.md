@@ -184,7 +184,7 @@ lctk version              # LCTK version, payload, ROS distro, where each is ins
 
 1. **Resolve.** Discover topics and frames, fill in `lctk.lock`.
 2. **Preprocess.** Start each `pipeline:` recording whose cache entry is missing and record its
-   output into `.lctk/cache/<key>/`.
+   output into `.lctk/cache/pipelines/<key>/`.
 3. **Check.** What `lctk_session check` does today: paths, topics, types, stamps, intrinsics,
    targets, whether the targets can be told apart.
 4. **Calibrate.** Run the Constellation solve over `calibrate.recordings` when they, or
@@ -215,13 +215,22 @@ launch file that reads files and publishes sensor messages, plus a descriptor ne
 # lctk_pipelines/pipelines/velodyne_pcap.yaml
 launch: velodyne_pcap.launch.py
 args:
-  pcap:  { required: true, kind: file }
-  model: { required: true, choices: [VLP16, VLP32C, VLS128] }
+  pcap:   { required: true, kind: file }          # file | dir | value
+  model:  { required: true, choices: [VLP16, VLP32C, VLS128] }
+  sensor: { default: lidar }
 publishes:
   - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
-time: absolute            # absolute | container | guessed
-depends: [velodyne_driver]
+time: guessed             # absolute | container | guessed
+depends: [velodyne_driver, velodyne_pointcloud]
+exclude: [".*/velodyne_packets"]
 ```
+
+As implemented (#167), a descriptor may also carry `time_note` (words `lctk plan` adds to its
+time warning), `quiet_s` and `start_timeout_s` (when preprocessing stops or gives up), and a
+`depends` entry may be `{package, install}` for a driver that is not in the ROS apt
+repositories. The Velodyne driver stamps packets as it reads them from the file, so a pcap's
+time is `guessed`, not `absolute`; only `image_folder`, whose file names carry the stamps,
+ships as `absolute`.
 
 - **Contract.** The pipeline publishes messages with real header stamps and frame ids and
   exits when its input ends. The descriptor states what it publishes and how good its time
@@ -233,10 +242,23 @@ depends: [velodyne_driver]
   index, in any ROS package that registers them. One mechanism serves LCTK's own pipelines,
   the user's and third parties'.
 - **Cache.** The recorded output is keyed by the pipeline's version, its arguments and the
-  sha256 of its input files. Nothing is preprocessed twice.
+  sha256 of its input files. Nothing is preprocessed twice. As implemented: the version is
+  the content of the descriptor, its launch file and any file beside them that the launch
+  file names; a file argument enters the key by content, not path, so moving the data keeps
+  the cache; files are hashed once and remembered by (path, size, mtime) in
+  `.lctk/cache/hashes.json`.
+- **Preprocessing** starts the launch file as its own process group and records every topic
+  it publishes (less graph bookkeeping, diagnostics, image_transport plugin topics and the
+  descriptor's `exclude`) with `ros2 bag record` into mcap, on a private ROS domain so
+  nothing else on the host leaks in. It stops when the launch exits or the recording stops
+  growing for `quiet_s` (drivers rarely exit at the end of a file), checks that every
+  published type was recorded, and moves the bag into the cache in one rename. A recording
+  is played at its own pace, so playback is not bit-reproducible: the cache freezes one
+  playing.
 - **Shipped pipelines** live in an `lctk_pipelines` package and double as templates: Velodyne
   pcap (via `velodyne_driver`), Seyond pcap, video files, image folders with timestamps, and
-  today's `pcap_avi` rewritten as one. A user with an unsupported sensor copies the nearest one
+  today's `pcap_avi` rewritten as one. (Seyond ships as an untested template: no Seyond pcap
+  was available when it was written.) A user with an unsupported sensor copies the nearest one
   and changes the driver node, so the list of formats grows outside LCTK.
 - **One idea, three sources.** A `live` recording is a pipeline the user already runs; a `bag`
   is a pipeline already recorded; `pipeline:` is one LCTK starts from files.
