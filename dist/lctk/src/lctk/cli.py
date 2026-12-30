@@ -179,8 +179,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not args or args[0] in ("-h", "--help", "help"):
             print(FRONT_END_HELP)
-            # The payload's own commands, if it is here; help never downloads.
-            payload = select()
+            # The payload's own commands, if it is here; help never downloads,
+            # and a host with no usable ROS still gets the front end's help.
+            try:
+                payload = select()
+            except PayloadError as e:
+                print(f"No payload can run here yet:\n{e}")
+                return 0
             if payload.present and payload.entrypoint.is_file():
                 return passthrough(["--help"])
             print(

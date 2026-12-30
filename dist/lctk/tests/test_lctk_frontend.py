@@ -404,3 +404,10 @@ def test_machine_names_are_normalised(monkeypatch):
     assert payload.machine() == "x86_64"
     monkeypatch.setattr(platform, "machine", lambda: "arm64")
     assert payload.machine() == "aarch64"
+
+
+def test_help_works_without_a_payload_or_ros(tmp_path):
+    done = run_lctk(tmp_path, "--help", ROS_DISTRO="jazzy")
+    assert done.returncode == 0, done.stderr
+    assert "lctk install" in done.stdout
+    assert "No payload can run here yet" in done.stdout
