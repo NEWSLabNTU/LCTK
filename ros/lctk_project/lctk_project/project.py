@@ -31,9 +31,10 @@ _TOP_KEYS = {
     "anchor",
     "export",
 }
-_LIDAR_KEYS = {"type", "model", "topic", "detector"}
+_LIDAR_KEYS = {"type", "model", "topic", "detector", "bbox"}
 _CAMERA_KEYS = {"type", "topic", "max_rate_hz"}
-_RECORDING_KEYS = {"bag", "live", "topics"}
+_RECORDING_KEYS = {"bag", "live", "pipeline", "args", "topics"}
+RECORDING_SOURCES = ("bag", "live", "pipeline")
 _CALIBRATE_KEYS = {
     "recordings",
     "reference",
@@ -55,15 +56,18 @@ class Sensor:
     model: str | None = None  # lidar profile, e.g. vlp32c
     topic: str | None = None  # only when discovery cannot decide
     detector: str | None = None  # a detector tuning file overriding the preset
+    bbox: str | None = None  # a crop box, for a detector tuning in bbox mode
     max_rate_hz: float | None = None
 
 
 @dataclass(frozen=True)
 class Recording:
     name: str
-    kind: str  # "bag" | "live"
+    kind: str  # "bag" | "live" | "pipeline"
     location: str | None = None  # bag: as written, possibly data://
     topics: dict[str, str] = field(default_factory=dict)
+    pipeline: str | None = None  # pipeline: <pkg>/<name>, or <name> for pipelines/
+    args: dict = field(default_factory=dict)  # pipeline arguments, as written
 
 
 @dataclass(frozen=True)
@@ -171,6 +175,7 @@ def _parse_sensor(name: str, raw) -> Sensor:
             model=model,
             topic=raw.get("topic"),
             detector=raw.get("detector"),
+            bbox=raw.get("bbox"),
         )
     rate = raw.get("max_rate_hz")
     return Sensor(
@@ -185,9 +190,13 @@ def _parse_recording(name: str, raw, sensors: dict[str, Sensor]) -> Recording:
     where = f"recordings.{name}"
     raw = _mapping(raw, where)
     _refuse_unknown(raw, _RECORDING_KEYS, where)
-    sources = [key for key in ("bag", "live") if key in raw]
+    sources = [key for key in RECORDING_SOURCES if key in raw]
     if len(sources) != 1:
-        raise ProjectError(f"{where} must state exactly one of: bag, live")
+        raise ProjectError(
+            f"{where} must state exactly one of: {', '.join(RECORDING_SOURCES)}"
+        )
+    if "args" in raw and sources[0] != "pipeline":
+        raise ProjectError(f"{where}.args: only a pipeline recording takes args")
     if "@" in name:
         raise ProjectError(
             f"{where}: '@' is reserved for live takes (<recording>@<time>)"
@@ -201,6 +210,24 @@ def _parse_recording(name: str, raw, sensors: dict[str, Sensor]) -> Recording:
         if not isinstance(location, str) or not location:
             raise ProjectError(f"{where}.bag must be a path")
         return Recording(name=name, kind="bag", location=location, topics=dict(topics))
+    if sources[0] == "pipeline":
+        pipeline = raw["pipeline"]
+        if not isinstance(pipeline, str) or not pipeline:
+            raise ProjectError(
+                f"{where}.pipeline must name a pipeline: <package>/<name>, or <name> "
+                "for one in the project's pipelines/"
+            )
+        args = _mapping(raw.get("args") or {}, f"{where}.args")
+        for arg, value in args.items():
+            if isinstance(value, (dict, list)) or value is None:
+                raise ProjectError(f"{where}.args.{arg} must be a single value")
+        return Recording(
+            name=name,
+            kind="pipeline",
+            pipeline=pipeline,
+            args=dict(args),
+            topics=dict(topics),
+        )
     if raw["live"] not in ("auto", True):
         raise ProjectError(f"{where}.live must be 'auto'")
     return Recording(name=name, kind="live", topics=dict(topics))
@@ -215,7 +242,7 @@ def _parse_calibrate(
     if names is None:
         # One recording needs no choosing; several do, because solving a live
         # stack together with bags is rarely what is meant.
-        offline = [r.name for r in recordings.values() if r.kind == "bag"]
+        offline = [r.name for r in recordings.values() if r.kind != "live"]
         names = offline if offline else list(recordings)
     if isinstance(names, str):
         names = [names]

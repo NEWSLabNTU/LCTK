@@ -120,6 +120,12 @@ def session_manifest(
         }
         if (sensor.model or "").lower() in _PROFILES:
             entry["profile"] = sensor.model.lower()
+        if sensor.bbox:
+            bbox = Path(sensor.bbox).expanduser()
+            bbox = bbox if bbox.is_absolute() else project.directory / bbox
+            if not bbox.is_file():
+                raise ProjectError(f"rig.{sensor.name}.bbox '{bbox}' does not exist")
+            entry["bbox_config"] = str(bbox)
         lidar_section[sensor.name] = entry
     camera_section = {}
     for sensor in cameras:

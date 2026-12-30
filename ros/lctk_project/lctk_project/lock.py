@@ -51,7 +51,9 @@ def recording_entry(
     location: str | None,
     fingerprint: str | None,
     sensors: dict[str, TopicInfo],
+    extra: dict | None = None,
 ) -> dict:
+    """One recording's lock entry; `extra` adds source-specific facts (a pipeline's)."""
     entry: dict = {
         "source": source,
         "sensors": {
@@ -67,6 +69,8 @@ def recording_entry(
         entry["location"] = location
     if fingerprint is not None:
         entry["fingerprint"] = fingerprint
+    if extra:
+        entry.update(extra)
     return entry
 
 

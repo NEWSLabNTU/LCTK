@@ -4,6 +4,7 @@ lctk run [recording...]   bring everything up to date
 lctk plan                 what run would do, and every gap, without doing it
 lctk init [dir]           write a draft lctk.yaml
 lctk review [run]         summarise a finished run
+lctk pipelines            the pipelines a project can name
 lctk version              which LCTK is running, from where
 """
 
@@ -22,6 +23,7 @@ from . import discovery, exporting
 from .local import LOCAL_NAME, LocalSettings, load_local
 from .lock import read_lock, write_lock
 from .manifest import lctk_launch_share, session_manifest
+from .pipelines import ament_prefixes, list_pipelines, load_descriptor
 from .project import (
     LOCK_NAME,
     MANIFEST_NAME,
@@ -53,16 +55,21 @@ def _resolve_all(
 def _update_lock(project: Project, resolved: list[Resolved]) -> bool:
     lock = read_lock(project.lock_path)
     for r in resolved:
-        if r.kind == "bag" and r.fingerprint is None:
-            continue  # nothing resolved; keep what the lock had
+        if r.kind in ("bag", "pipeline") and r.fingerprint is None:
+            continue  # nothing resolved (or not preprocessed yet); keep what the lock had
         lock["recordings"][r.name] = r.lock_entry()
     return write_lock(project.lock_path, lock)
 
 
 def _print_resolved(resolved: list[Resolved]) -> None:
     for r in resolved:
-        where = r.location or ("running graph" if r.kind == "live" else "?")
-        print(f"  {r.name} ({r.kind}: {where})")
+        if r.job is not None:
+            print(f"  {r.name} (pipeline: {r.job.descriptor.name})")
+            if r.needs_preprocess:
+                print("    topics are known once it is preprocessed")
+        else:
+            where = r.location or ("running graph" if r.kind == "live" else "?")
+            print(f"  {r.name} ({r.kind}: {where})")
         for sensor, info in sorted(r.sensors.items()):
             frame = f", frame {info.frame_id}" if info.frame_id else ""
             print(
@@ -74,13 +81,18 @@ def _check_manifests(
     project: Project, local: LocalSettings, resolved: list[Resolved]
 ) -> list[str]:
     """Validate each recording's generated manifest with the graph's own parser."""
+    todo = [
+        r
+        for r in resolved
+        if not (r.gaps or r.needs_preprocess or (r.kind == "live" and not r.sensors))
+    ]
+    if not todo:
+        return []
     from lctk_launch.config_parser import parse_config
 
     problems = []
     share = lctk_launch_share()
-    for r in resolved:
-        if r.gaps or (r.kind == "live" and not r.sensors):
-            continue
+    for r in todo:
         directory = project.state_dir / "cache" / "plan" / r.name
         directory.mkdir(parents=True, exist_ok=True)
         data = (
@@ -110,8 +122,11 @@ def _plan(args) -> int:
         print(f"  {LOCK_NAME} updated")
     gaps = [gap for r in resolved for gap in r.gaps]
     gaps += _check_manifests(project, local, resolved)
+    _print_preprocess(project, resolved)
     print("calibrate")
-    if any(r.kind == "live" for r in resolved):
+    if any(r.needs_preprocess for r in resolved) and not gaps:
+        print("  needed (after preprocessing)")
+    elif any(r.kind == "live" for r in resolved):
         print("  needed (a live recording always runs)")
     elif gaps:
         print("  blocked by the gaps below")
@@ -121,6 +136,11 @@ def _plan(args) -> int:
             print(f"  up to date: {current.relative_to(project.directory)}")
         else:
             print("  needed (no run with these inputs)")
+    warnings = [w for r in resolved for w in r.warnings]
+    if warnings:
+        print("warnings")
+        for warning in warnings:
+            print(f"  - {warning}")
     if args.stamps:
         print("stamps")
         gaps += _check_stamps(project, resolved, args.seconds)
@@ -217,12 +237,57 @@ def _export(project: Project, run: Path, anyway: bool = False) -> None:
             print(f"export {rendered.spec.format} -> {where}: up to date")
 
 
+def _print_preprocess(project: Project, resolved: list[Resolved]) -> None:
+    jobs = [r for r in resolved if r.job is not None]
+    if not jobs:
+        return
+    print("preprocess")
+    for r in jobs:
+        if r.needs_preprocess:
+            print(
+                f"  {r.name}: needed (pipeline {r.job.descriptor.name}, "
+                f"time {r.job.descriptor.time}, into {r.job.location})"
+            )
+        else:
+            print(f"  {r.name}: up to date ({r.job.location})")
+
+
+def _preprocess(
+    project: Project, local: LocalSettings, resolved: list[Resolved]
+) -> list[Resolved]:
+    """Preprocess every pipeline recording without a cache entry; return them re-resolved."""
+    from .preprocess import preprocess
+
+    done = []
+    for r in resolved:
+        if not r.needs_preprocess:
+            done.append(r)
+            continue
+        for warning in r.warnings:
+            print(f"warning: {warning}")
+        env = dict(os.environ)
+        if local.ros_domain_id is not None:
+            env["ROS_DOMAIN_ID"] = str(local.ros_domain_id)
+        preprocess(r.job, env)
+        again = resolve_one(project, local, r.name)
+        if again.needs_preprocess or again.gaps:
+            raise ProjectError(
+                f"{r.name}: preprocessed, but the result does not resolve: "
+                + "; ".join(again.gaps or ["no bag in the cache"])
+            )
+        done.append(again)
+    return done
+
+
 def _run(args) -> int:
     project = load_project(args.project)
     local = load_local(project.directory)
     names = args.recordings or list(project.calibrate.recordings)
     resolved = _resolve_all(project, local, names, live=True)
     gaps = [gap for r in resolved for gap in r.gaps]
+    if not gaps and any(r.needs_preprocess for r in resolved):
+        resolved = _preprocess(project, local, resolved)
+        gaps = [gap for r in resolved for gap in r.gaps]
     gaps += _check_manifests(project, local, resolved)
     if gaps:
         print("cannot run:", file=sys.stderr)
@@ -280,6 +345,31 @@ def _review(args) -> int:
     report = run / "report.md"
     if report.is_file():
         print(f"report: {report}")
+    return 0
+
+
+def _pipelines(args) -> int:
+    try:
+        directory = load_project(args.project).directory
+    except ProjectError:
+        directory = Path.cwd()  # outside a project: the shipped ones still list
+    found = list_pipelines(directory, ament_prefixes())
+    if not found:
+        print("no pipelines found (is LCTK sourced?)")
+        return 1
+    for name, path in found.items():
+        try:
+            descriptor = load_descriptor(path, name)
+        except ProjectError as error:
+            print(f"{name}\n    invalid: {error}")
+            continue
+        args_text = ", ".join(
+            f"{a.name}{'' if a.required else '?'}" for a in descriptor.args.values()
+        )
+        print(f"{name} ({args_text}) time {descriptor.time}")
+        if descriptor.description:
+            print(f"    {' '.join(descriptor.description.split())}")
+        print(f"    {path}")
     return 0
 
 
@@ -558,6 +648,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("review", help="summarise a finished run")
     p.add_argument("run", nargs="?", help="a directory under runs/ (default: latest)")
     p.set_defaults(func=_review)
+
+    p = sub.add_parser("pipelines", help="the pipelines a project can name")
+    p.set_defaults(func=_pipelines)
 
     p = sub.add_parser("version", help="which LCTK is running")
     p.set_defaults(func=_version)
