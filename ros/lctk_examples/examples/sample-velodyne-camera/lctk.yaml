@@ -1,0 +1,28 @@
+# The shipped sample data: a VLP-32C pcap and a camera video of a hollow 1000 mm
+# board, turned into a recording by a pipeline. No ROS sensor stack needed.
+name: sample-velodyne-camera
+
+rig:
+  top:
+    type: lidar
+    model: vlp32c
+    detector: velodyne_bbox        # the hollow board's bbox preset
+    bbox: top_bbox.json5           # where the board is in this capture
+  front_center:
+    type: camera
+
+targets: [hollow_1000_aruco_4_v1]
+
+recordings:
+  sample3:
+    pipeline: lctk_pipelines/pcap_avi
+    args:
+      pcap: data://sample3-hollow-velodyne/data/lidar.pcap
+      video: data://sample3-hollow-velodyne/data/video.avi
+      camera_info: intrinsics/front_center.yaml
+      model: VLP32C
+      lidar: top
+      camera: front_center
+
+calibrate:
+  reference: top

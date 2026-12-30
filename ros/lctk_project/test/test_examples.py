@@ -19,7 +19,12 @@ def example_names() -> list[str]:
 
 
 def test_there_are_examples():
-    assert {"handheld-solid600", "golf-cart", "multi-host"} <= set(example_names())
+    assert {
+        "handheld-solid600",
+        "golf-cart",
+        "multi-host",
+        "sample-velodyne-camera",
+    } <= set(example_names())
     for directory in EXAMPLES.iterdir():
         assert (directory / "README.md").is_file(), directory
 

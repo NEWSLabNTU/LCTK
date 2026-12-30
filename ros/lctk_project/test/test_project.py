@@ -216,3 +216,15 @@ def test_draft_names_match_back(tmp_path):
     assigned, gaps = discovery.match_sensors(list(p.sensors.values()), topics, {})
     assert gaps == []
     assert len(assigned) == 3
+
+
+def test_detector_preset_by_name(tmp_path):
+    from lctk_project.manifest import detector_preset
+
+    share = _share(tmp_path)
+    target = share / "config" / "targets" / "solid_600_aruco_1_v1.json5"
+    named = project.Sensor(name="top", type="lidar", detector="seyond")
+    assert detector_preset(target, named, tmp_path, share).name == "seyond.json5"
+    missing = project.Sensor(name="top", type="lidar", detector="robin")
+    with pytest.raises(project.ProjectError, match="presets: seyond, velodyne"):
+        detector_preset(target, missing, tmp_path, share)

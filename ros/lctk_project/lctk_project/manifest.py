@@ -62,17 +62,31 @@ def resolve_target(target: str, project_dir: Path, share: Path) -> Path:
 def detector_preset(
     target_file: Path, sensor: Sensor, project_dir: Path, share: Path
 ) -> Path:
-    if sensor.detector:
-        path = Path(sensor.detector).expanduser()
-        path = path if path.is_absolute() else project_dir / path
-        if not path.is_file():
-            raise ProjectError(f"rig.{sensor.name}.detector '{path}' does not exist")
-        return path
     boards = share / "config" / "board"
     board = next(
         (d for d in sorted(boards.iterdir()) if target_file.stem.startswith(d.name)),
         None,
     )
+    if sensor.detector:
+        # A bare name is a preset for this target (velodyne_bbox, say); anything with
+        # a suffix is a tuning file, absolute or relative to the project.
+        if "/" not in sensor.detector and not Path(sensor.detector).suffix:
+            if board is not None and (board / f"{sensor.detector}.json5").is_file():
+                return board / f"{sensor.detector}.json5"
+            listed = (
+                ", ".join(sorted(p.stem for p in board.glob("*.json5")))
+                if board is not None
+                else "none"
+            )
+            raise ProjectError(
+                f"rig.{sensor.name}.detector: no preset '{sensor.detector}' for target "
+                f"'{target_file.stem}' (presets: {listed})"
+            )
+        path = Path(sensor.detector).expanduser()
+        path = path if path.is_absolute() else project_dir / path
+        if not path.is_file():
+            raise ProjectError(f"rig.{sensor.name}.detector '{path}' does not exist")
+        return path
     if board is None:
         raise ProjectError(
             f"no detector presets for target '{target_file.stem}'; give "

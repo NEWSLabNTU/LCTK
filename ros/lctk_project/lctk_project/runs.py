@@ -238,8 +238,20 @@ def run_recording(
         _say(f"  {resolved.name}: playing {resolved.bag} (review page: {review})")
 
     solves = 0
+    # A bag ends: once it has played, plus time for startup and the final solve, a
+    # run with no final result is stopped instead of waited on forever. Stopping
+    # still runs the node's shutdown solve when there is enough to solve.
+    deadline = None
+    if resolved.kind == "bag" and resolved.bag is not None:
+        deadline = started + _bag_duration_s(resolved.bag) + BAG_GRACE_S
     try:
         while True:
+            if deadline is not None and time.time() > deadline:
+                _say(
+                    f"  {resolved.name}: no final result {BAG_GRACE_S:.0f} s after the "
+                    "recording should have ended; stopping"
+                )
+                break
             code = graph.poll()
             if code is not None:
                 if _final_solution(out, started) is not None:
@@ -278,7 +290,8 @@ def run_recording(
         _solve_offline(project, resolved, out, started, log)
     if _final_solution(out, started) is None:
         raise ProjectError(
-            f"{resolved.name}: no final result was written; see {log / 'console.log'}"
+            f"{resolved.name}: no final result was written (too few observations? check "
+            f"that the detectors found the board); see {log / 'console.log'}"
         )
     if take is not None:
         resolved.bag = take
@@ -308,6 +321,16 @@ def _solve_offline(
     code = cli.main(argv)
     if code:
         raise ProjectError(f"{resolved.name}: the offline final solve failed ({code})")
+
+
+# Startup, the idle wait and a final solve on a loaded machine fit well inside this.
+BAG_GRACE_S = 600.0
+
+
+def _bag_duration_s(bag: Path) -> float:
+    metadata = yaml.safe_load((bag / "metadata.yaml").read_text(encoding="utf-8"))
+    info = metadata["rosbag2_bagfile_information"]
+    return float(info.get("duration", {}).get("nanoseconds", 0)) / 1e9
 
 
 def _camera_info(image_topic: str) -> str:

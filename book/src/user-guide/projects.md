@@ -28,6 +28,7 @@ lctk init --example handheld-solid600 my-rig   # copy one; its README says what 
 | example | what it shows |
 |---|---|
 | `simulation` | a rendered rig with ground truth: no hardware or data needed |
+| `sample-velodyne-camera` | the shipped pcap and video, turned into a recording by a pipeline |
 | `handheld-solid600` | three sensors from two recorded walks, solved together |
 | `golf-cart` | a live rig calibrated beside its own stack, exported to Autoware |
 | `multi-host` | a live rig whose sensors sit on several hosts |
@@ -70,8 +71,9 @@ calibrate:
 ```
 
 - **`rig`** lists the sensors. A lidar's `model` (`vlp32c`, `vlp16`, `vls128`, `os1_128`,
-  `falcon_k`, `robin_w`) picks its detector preset for the target; `detector:` names a tuning
-  file instead, and `bbox:` a crop box for a tuning in bbox mode (`velodyne_bbox.json5`). A camera may set `max_rate_hz`.
+  `falcon_k`, `robin_w`) picks its detector preset for the target; `detector:` names another
+  preset of that target (`velodyne_bbox`) or a tuning file, and `bbox:` a crop box for a
+  tuning in bbox mode. A camera may set `max_rate_hz`.
 - **Topics are discovered.** A sensor is matched to a topic by message type and, where several
   topics share a type, by its name appearing in the topic or in the messages' `frame_id`.
   Where that cannot decide, `lctk plan` says so; state the topic once, as `topic:` on the
