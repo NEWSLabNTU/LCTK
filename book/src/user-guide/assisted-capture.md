@@ -66,6 +66,12 @@ is the transform computed from the current Detection Buffer; the verdict describ
 well those observations constrain it. Neither replaces checking the result against the
 real rig and independent observations. See the [Field Validation Runbook](./field-validation.md).
 
+## Stillness and novelty
+
+The stillness gate measures the position and rotation span over the configured time window. Slow drift can exceed the limit even when each individual pose change is small. The gate requires at least three synchronized pairs inside the window, which defaults to one second. If review reports `filling the window`, hold the target steady until the window fills. If it reports `too few detections`, check the two detection streams and synchronization. A longer window can help when valid pairs arrive sparsely.
+
+Once the target is still, the novelty gate compares its position and plane tilt with the Board Placements already captured. The defaults are 5 cm and 5°. Turning the target within its plane alone does not add a new Board Placement. If the target is held still at a captured placement, move it or tilt its plane. See [Assisted capture settings](./configuration.md#assisted-capture-settings) for the window, cooldown, and novelty settings.
+
 ## Network access
 
 The review page has no authentication and defaults to listening on `127.0.0.1`, so it

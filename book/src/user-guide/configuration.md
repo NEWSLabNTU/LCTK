@@ -85,22 +85,33 @@ detector preset.
 
 ## Camera calibration data
 
-Camera images must be `sensor_msgs/Image`. When a camera or recording provides only
-compressed images, configure a `data.republish` bridge in the session. Camera
-intrinsics must also be available to the graph. The solver derives the CameraInfo
-topic from the image topic by replacing its final path component with `camera_info`;
-for example, `/camera/image_raw` uses `/camera/camera_info`. Make the camera or bag
-publish CameraInfo on that topic. The manifest has no separate CameraInfo topic key;
-if a driver or recording uses a different name, remap its publisher or playback to the
-derived topic. For pcap/AVI playback, provide a calibration file with
-`data.camera.info_url`.
+The camera detector subscribes to raw `sensor_msgs/Image` by default. For direct detection on `sensor_msgs/CompressedImage`, set `transport: compressed` and give the full topic ending in `/compressed`.
+
+```yaml
+devices:
+  cameras:
+    front:
+      transport: compressed
+      image_topic: /camera/image_raw/compressed
+```
+
+For a compressed camera topic, LCTK removes `/compressed` to find the base image topic, then replaces the final component with `camera_info`. Both `/camera/image_raw/compressed` and `/camera/image_raw` therefore use `/camera/camera_info`. The publisher or bag must provide CameraInfo at the derived name. Remap the publisher or playback if it uses a different name. For pcap/AVI playback, provide a calibration file with `data.camera.info_url`.
+
+Assisted LiDAR-camera image previews and the pairwise point-cloud overlay subscribe to raw images on the base topic. If the camera provides only compressed images, add this bridge to the live or bag session to supply the raw stream.
+
+```yaml
+data:
+  kind: live
+  republish:
+    - from: /camera/image_raw/compressed
+      to: /camera/image_raw
+```
+
+The detector can keep subscribing to `/camera/image_raw/compressed`, or you can set `transport: raw` and `image_topic: /camera/image_raw` to use the bridge output for detection as well. Keep CameraInfo available on `/camera/camera_info` in either case. The [data-source launch](./sessions.md#run-playback-and-calibration-separately) starts the bridge. Supply it separately when you launch only calibration.
 
 ## Transport reliability
 
-Set `qos: reliable` or `qos: best_effort` on a sensor device when needed. A top-level
-`qos:` supplies a default for devices without an override. For a bag, LCTK can infer
-reliability from the recording's offered QoS when it is not stated. A reliability
-setting that cannot receive from the bag's publisher is rejected during validation.
+Set `qos: reliable` or `qos: best_effort` on a device when needed. The [session reference](./sessions.md#topics-frames-and-reliability) shows how device settings, the session default, and bag metadata determine the subscription reliability.
 
 ## Assisted capture settings
 

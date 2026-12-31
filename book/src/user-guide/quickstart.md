@@ -20,9 +20,20 @@ headless, disable it explicitly:
 just rviz_enabled=false demo
 ```
 
-This sample contains one Board Placement. Use it to see the data and detections flow;
-do not treat its estimate as a multi-pose, field-validated calibration.
+This sample contains one Board Placement. Use it to check data and detection flow. For field validation, collect distinct placements and check the estimate on your rig.
 
-Press Ctrl+C to stop the run. To use your own recording or sensors, start with
-[Calibration Sessions](./sessions.md), then follow the relevant
-[LiDAR-camera](./lidar-camera.md) or [multi-LiDAR](./multi-lidar.md) workflow.
+## Check the two detection streams
+
+From a second terminal at the repository root, source ROS and LCTK. While the demo is running, check each stream in turn. Press Ctrl+C to stop each `hz` command.
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+ros2 topic hz /calibration/front_center/aruco_detections
+ros2 topic hz /calibration/top_calibration_board/calibration_board_detections
+```
+
+The first topic carries camera fiducial detections and the second carries LiDAR target detections. Their names come from the `front_center` camera, `top` LiDAR, and `calibration_board` entry in this sample's manifest. If either stream is missing, use [Troubleshooting](./troubleshooting.md) to check its sensor input.
+
+Press Ctrl+C in the demo terminal to stop the run. To use your own recording or sensors, start with [Projects](./projects.md) for a joint solve or [Calibration Sessions](./sessions.md) for direct ROS launch and pairwise workflows.

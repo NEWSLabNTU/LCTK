@@ -54,10 +54,7 @@ In another terminal:
 just extrinsic-solver-controller
 ```
 
-The controller exposes the capture-buffer operations for the running solver. The
-assisted and manual workflows are described in more detail in
-[Assisted Capture](./assisted-capture.md) and the [Field Validation Runbook](./field-validation.md).
-For a held-out reprojection check, see [Extrinsic Validation](./extrinsic-validation.md).
+The controller exposes the capture-buffer operations for the running solver. The assisted and manual workflows are described in more detail in [Assisted Capture](./assisted-capture.md) and the [Field Validation Runbook](./field-validation.md). The optional [Extrinsic Validation exercise](./extrinsic-validation.md) documents held-out reprojection scoring for workspaces with a separate implementation.
 
 ## Inspect the transform and visualize the fit
 
@@ -93,7 +90,4 @@ target and LiDAR model; do not reuse a preset just because its filename looks si
 For a `bbox` preset, the session also needs a crop box measured for that recording. A
 `bbox_free` preset does not use one.
 
-Camera images must be available as raw `sensor_msgs/Image` messages. If a camera or bag
-provides compressed images, configure a republish bridge in the session. The full
-session schema and the available target/detector files are documented in
-[Configuration](./configuration.md).
+The camera detector accepts raw or compressed images. Assisted image previews and the pairwise overlay use the raw base topic. See [camera inputs](./configuration.md#camera-calibration-data) for transport, republishing, and CameraInfo, and [Configuration](./configuration.md) for target and detector settings.

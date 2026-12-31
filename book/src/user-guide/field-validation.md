@@ -74,9 +74,7 @@ observations not used to estimate it. Repeat the capture if the estimate changes
 substantially when poor observations are removed or when the target is measured at
 different placements.
 
-For a held-out reprojection report from separately captured Detection Archives, follow
-[Extrinsic Validation](./extrinsic-validation.md). It reports geometric error and
-placement coverage without changing the saved candidate transform.
+The optional [Extrinsic Validation exercise](./extrinsic-validation.md) documents a held-out reprojection report from separately captured Detection Archives. It requires a separate evaluator implementation. The report gives geometric error and placement coverage for the fixed candidate transform.
 
 The repository does not define universal placement counts, distances, residual limits,
 or acceptable repeatability for every rig. Establish those acceptance limits for the

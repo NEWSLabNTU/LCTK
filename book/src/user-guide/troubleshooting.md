@@ -21,19 +21,22 @@ Replace the sample session name with your own session name or path.
   `metadata.yaml`, and that the configured LiDAR and camera topics are recorded.
 - For `pcap_avi`, confirm that the session's data directory contains both
   `lidar.pcap` and `video.avi`.
-- For a live rig, check the sensors are publishing the exact topic names and frame IDs
-  in `session.yaml`.
+- For a live rig, check that publishers use the topic names in `session.yaml`. While the rig is running, inspect the headers for the actual frame labels. For example, run `ros2 topic echo --once /velodyne_points --field header` with your point-cloud topic.
+- If `lctk_session check` reports stamp problems, follow its per-topic diagnostics. See [session checks](./sessions.md#create-a-session) for the live `--stamps` option.
 
 ## No camera detections
 
 - Confirm the camera image topic has messages and the target's fiducial markers are
   visible in the image.
-- LCTK's detector expects raw `sensor_msgs/Image`. If the camera or bag publishes
-  compressed images, configure `data.republish` in the session.
+- Check that the manifest's camera transport matches the message type. For direct compressed detection, use `transport: compressed` and set `image_topic` to the full topic ending in `/compressed`. To use a raw topic supplied by a bridge, make sure the data-source launch or a separate process starts the bridge.
 - Confirm CameraInfo is available on the topic derived from the image topic, or set
   `data.camera.info_url` for pcap/AVI playback. See [Configuration](./configuration.md)
   for the topic naming rule.
 - Make sure the target's marker IDs and layout match its Target Definition.
+
+## Camera detections arrive, but previews or the overlay are missing
+
+With direct compressed detection, check whether raw `sensor_msgs/Image` messages also arrive on the base topic. For example, detections from `/camera/image_raw/compressed` can appear while the preview and pairwise overlay wait for `/camera/image_raw`. See [camera configuration](./configuration.md#camera-calibration-data) for the bridge and CameraInfo settings. If individual Captures lack previews while the raw stream is active, see [Assisted Capture](./assisted-capture.md#capture-and-review) for how review handles missing evidence.
 
 ## No LiDAR detections
 

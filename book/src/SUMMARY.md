@@ -20,7 +20,7 @@
 - [Assisted Capture](./user-guide/assisted-capture.md)
 - [Constellation (Joint Calibration)](./user-guide/constellation.md)
 - [Field Validation](./user-guide/field-validation.md)
-- [Extrinsic Validation](./user-guide/extrinsic-validation.md)
+- [Extrinsic Validation Exercise](./user-guide/extrinsic-validation.md)
 - [Exporting to Autoware](./user-guide/autoware-export.md)
 - [Troubleshooting](./user-guide/troubleshooting.md)
 

@@ -300,10 +300,9 @@ project.
 
 ## Projects and sessions
 
-`lctk` runs Constellation, the joint solve over every sensor. The pairwise solvers
-(continuous, manual and assisted modes) are still reached through
-[sessions](./sessions.md) and `just` inside the repository; sessions retire with them
-(#17). For a whole rig, use a project.
+Use a project for a joint Constellation solve with topic discovery, run records, and configured exports. For each recording, `lctk` generates a session manifest and runs it through `session.launch.py` in Constellation mode.
+
+Write a [session manifest](./sessions.md) directly when you want to control the ROS launch or run a pairwise workflow such as manual or assisted LiDAR-camera capture. A hand-authored session can also select `solver_mode: constellation`.
 
 `lctk plan --live --stamps` listens to every live sensor topic and flags stamps in the
 future, large latency or drift before you calibrate.

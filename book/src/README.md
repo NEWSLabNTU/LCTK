@@ -5,31 +5,20 @@ and align multiple LiDARs, using observations of a physical Calibration Target.
 
 ## Choose a task
 
-### Run a calibration
+### Try the shipped demo
 
-Start with [Installation](./user-guide/installation.md), then follow the
-[Quick Start](./user-guide/quickstart.md) using the included sample data. For a field
-run, see [LiDAR-Camera Calibration](./user-guide/lidar-camera.md),
-[Multi-LiDAR Calibration](./user-guide/multi-lidar.md), and the
-[Field Validation Runbook](./user-guide/field-validation.md). For a hands-on
-LiDAR-camera walkthrough, see the
-[LiDAR-Camera Workshop](./user-guide/lidar-camera-workshop.md).
+Build LCTK using the [source installation guide](./user-guide/installation.md), then follow the [Quick Start](./user-guide/quickstart.md) to see detections from the included LiDAR and camera recording.
 
-### Connect a new rig
+### Calibrate your rig
 
-Use [Calibration Sessions](./user-guide/sessions.md) to describe the data source and
-sensors, then see [Configuration](./user-guide/configuration.md) for Target Definitions,
-Detector Tuning, camera inputs, and synchronization. Use
-[Troubleshooting](./user-guide/troubleshooting.md) when a session does not behave as
-expected.
+- Use an [`lctk.yaml` project](./user-guide/projects.md) to calibrate a rig jointly with [Constellation](./user-guide/constellation.md). Start from a bag, a live rig, a raw-file pipeline, or one of the [example projects](./user-guide/projects.md#examples).
+- Write a [session manifest](./user-guide/sessions.md) to run the ROS 2 launch files directly, use manual or assisted [LiDAR-camera capture](./user-guide/lidar-camera.md), or estimate a [LiDAR-to-LiDAR transform](./user-guide/multi-lidar.md). The [LiDAR-Camera Workshop](./user-guide/lidar-camera-workshop.md) walks through recording a bag, capturing observations, and exporting a result.
+
+Use [Configuration](./user-guide/configuration.md) to select a Target Definition and Detector Tuning and to set up the camera and synchronization. See [Troubleshooting](./user-guide/troubleshooting.md) if the graph stalls or a sensor is missing.
 
 ### Review and use results
 
-[Assisted Capture](./user-guide/assisted-capture.md) describes automatic capture and
-browser review. [Extrinsic Validation](./user-guide/extrinsic-validation.md) checks a
-saved candidate against held-out observations. The
-[Exporting to Autoware](./user-guide/autoware-export.md) guide covers previewing,
-writing, and checking the exported transform.
+Use the [Field Validation Runbook](./user-guide/field-validation.md) to review the evidence and check alignment on your rig before [exporting to Autoware](./user-guide/autoware-export.md). The optional [Extrinsic Validation exercise](./user-guide/extrinsic-validation.md) documents a CLI for scoring held-out observations and requires a separate implementation.
 
 ## Requirements
 

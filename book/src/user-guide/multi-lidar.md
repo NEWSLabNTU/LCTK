@@ -10,9 +10,7 @@ Seyond Falcon, but its rosbag is not included in the repository. Follow
 `ros/lctk_sample_data/bags/README.md` to obtain the recording and place or link it at
 the path declared in the session.
 
-Before running, confirm that both sensors can see the same target, that both detector
-presets use the same Target Definition, and that the session's topics and frame IDs
-match the recording. Then validate it:
+Before running, confirm that both sensors can see the same target, that both detector presets use the same Target Definition, and that the session's topics match the recording. The solver reads frame labels from sensor message headers. Validate the session before launching.
 
 ```bash
 just check twolidar-vlp32-falcon

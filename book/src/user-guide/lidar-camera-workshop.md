@@ -231,5 +231,5 @@ Check the frames and values in the preview. Then run the same command without
 its first write. The CLI exports the solved transform stored in the Detection Archive;
 it does not apply a separately adjusted transform from the review page. See
 [Exporting to Autoware](./autoware-export.md) for kit-frame options and verification.
-For an offline check against separately captured observations, see
-[Extrinsic Validation](./extrinsic-validation.md).
+
+For held-out reprojection scoring in a workspace with a separate evaluator implementation, see the [Extrinsic Validation exercise](./extrinsic-validation.md).

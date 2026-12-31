@@ -1,13 +1,8 @@
 # Calibration Sessions
 
-> **Calibrating a whole rig? Use a [project](./projects.md).** `lctk` runs from any
-> directory, discovers topics, and exports to Autoware, TF and URDF. Sessions remain
-> the way to run the pairwise solvers (continuous, manual, assisted) until those retire
-> (#17).
+A session describes one calibration run, including its data source, sensors, Calibration Target, and run-specific files. Start from the closest shipped session and adapt it to your rig.
 
-A session describes one calibration run: its data source, sensors, Calibration Target,
-and the files specific to that run. Start from the closest shipped session and adapt it
-to your rig.
+A hand-authored session can run the pairwise solvers or Constellation. A [project](./projects.md) uses `lctk.yaml` to discover topics, generate sessions for its recordings, and run Constellation with configured exports.
 
 The `just` recipes source the workspace for you. For direct `ros2` commands in a new
 terminal, source ROS and the installed workspace from the repository root:
@@ -39,18 +34,14 @@ List the available sessions, then copy the closest one:
 
 ```bash
 just sessions
-just new ~/calib/my-rig constellation-solid600-handheld
+just new ~/calib/my-rig seyond-left
 ```
 
 `just sessions` shows each session's data kind, whether its recording is present on this
 machine, and the first line of its description. Many shipped sessions name a recording
 that is not in git; their README says where to get it.
 
-`just new` copies the template's manifest and session-local files, but not its data: a
-recording the template points at (often a symlink to a large bag) and its `out/`
-directory are left out, and the command says which key to point at your own recording.
-The new manifest's `name:` is set to the new directory's name, its `description:` is
-marked as copied from the template, and a short README names the template.
+`just new` copies the template's manifest and session-local files and starts with an empty `out/`. It skips the template's recording and tells you which key to point at your own data. The new manifest takes its `name:` from the new directory and marks its `description:` as copied. A short README names the template.
 
 Edit `~/calib/my-rig/session.yaml` to match your data, sensors, target, and detector
 settings. Validate it before running:
@@ -59,10 +50,13 @@ settings. Validate it before running:
 just check ~/calib/my-rig
 ```
 
-The check resolves every path and, for a bag, confirms it exists and contains the
-configured sensor topics. It reports the topics and frames each device will use, each
-marker with its Target Definition and pairs, and the Constellation settings when the
-session has them. It warns about a device that is in no pair.
+The check validates the manifest and recording paths, reports the configured sensor topics, Target Definitions, pairs, and Constellation settings, and warns about devices in no pair. For a bag it also checks the configured device topics against the metadata and checks timestamps from the recording. Frame labels are read at runtime from sensor headers.
+
+For a live rig, start the publishers and ask the checker to listen for five seconds. Use the direct CLI to pass `--stamps` and `--seconds`.
+
+```bash
+ros2 run lctk_launch lctk_session check "$HOME/calib/my-rig" --stamps --seconds 5
+```
 
 ## Manifest example: live sensors
 
@@ -93,52 +87,44 @@ sync:
   drop_policy: reject_new
 ```
 
-For `live` and `bag` data, state each sensor topic. Frame labels are taken from the
-sensor message headers at runtime, so do not add `frame_id` to the session. For
-`pcap_avi`, LCTK derives the point-cloud and image topics from the device names, so do
-not add `pointcloud_topic` or `image_topic` to those devices. Its generated frame labels
-use the LiDAR device name and the camera device name with `_optical_frame` appended.
-
 ## Choose a data source
 
-| `data.kind` | Required field | What it describes |
+| `data.kind` | Required field | Sensor topic rules |
 |---|---|---|
-| `live` | none | Sensors already publishing in ROS 2. |
-| `bag` | `path` | A rosbag2 directory containing `metadata.yaml`. |
-| `pcap_avi` | `dir` | A directory containing `lidar.pcap` and `video.avi`. |
+| `live` | none | Set `pointcloud_topic` and `image_topic` to match the publishers or a configured image bridge. |
+| `bag` | `path` to a rosbag2 directory with `metadata.yaml` | Set the device topics. LCTK checks them against the recording's metadata and accepts configured republish output topics. |
+| `pcap_avi` | `dir` containing `lidar.pcap` and `video.avi` | Declare one LiDAR and one camera. LCTK derives the topic names from the device names and rejects explicit `pointcloud_topic` and `image_topic` settings. |
 
 Paths belonging to the session can use `$(session-dir)`, for example
 `$(session-dir)/bag` or `$(session-dir)/camera_info.yaml`. Shared installed files can
 use `$(find-pkg-share lctk_launch)`. Ordinary relative paths are relative to the
 process working directory.
 
-For pcap/AVI playback, set `data.camera.info_url` when the recording needs a supplied
-camera calibration file. If a camera or recording provides compressed images, add a
-bridge under `data.republish` so LCTK receives raw images:
-
-```yaml
-data:
-  kind: live
-  republish:
-    - from: /camera/image_raw/compressed
-      to: /camera/image_raw
-```
-
-The same `republish` form can be used with bags. For a bag, the stated sensor topics
-are checked against its metadata; republished output topics are also accepted.
+For pcap/AVI playback, `data.lidar.model` and `data.lidar.rpm` configure the player. Use `data.camera.info_url` to supply a camera calibration file. For a live or bag source, see [camera inputs](./configuration.md#camera-calibration-data) for direct compressed detection and `data.republish` bridges.
 
 ## Topics, frames, and reliability
 
-Sensor topic names must match what the live rig publishes or the recording contains.
-Frame labels come from publisher headers, not session overrides. For a bag, inspect
-`metadata.yaml` or run `just check` to catch topic mismatches before starting the graph;
-check sensor message headers while the publisher or bag is running to confirm its frame
-labels. Session checking reports that runtime frames come from sensor headers.
+For `pcap_avi`, the playback for a LiDAR named `top` and a camera named `front` uses these topics.
 
-Transport reliability can be stated per sensor with `qos: reliable` or
-`qos: best_effort`; a top-level `qos:` supplies a session-wide default. For bag data,
-LCTK can use the reliability offered by the recording when no value is stated. A
-contradictory setting is rejected because it would prevent messages from arriving.
+```text
+/sensing/lidar/top/pointcloud_raw
+/sensing/lidar/top/velodyne_packets
+/sensing/camera/front/image_raw
+/sensing/camera/front/camera_info
+```
+
+Playback writes `top` and `front_optical_frame` into the sensor headers. For `bag` and `live`, inspect the running publishers' message headers for their frame labels. The session schema rejects device `frame_id` keys.
+
+Transport Reliability is resolved per sensor subscription in this order.
+
+| Order | Source |
+|---|---|
+| 1 | `qos:` on the sensor device |
+| 2 | Top-level `qos:` in the manifest |
+| 3 | Reliability offered for that topic in bag `metadata.yaml`, when available |
+| 4 | `best_effort` |
+
+The accepted values are `reliable` and `best_effort`. A RELIABLE subscriber cannot receive from a BEST_EFFORT publisher, so LCTK refuses a `reliable` setting for a topic whose bag metadata offers `best_effort`. LCTK's own detection and transform topics use fixed reliability settings.
 
 ## Run a session
 
@@ -146,30 +132,42 @@ contradictory setting is rejected because it would prevent messages from arrivin
 just run ~/calib/my-rig
 ```
 
-This starts the session's data source and calibration graph. For a shipped sample,
-`just demo` runs `sample3-hollow-velodyne`. To run only calibration while sensors or a
-recording are already publishing:
-
-```bash
-just calibrate ~/calib/my-rig/session.yaml
-```
-
-`just run` accepts a session path or a shipped session name; `just calibrate` takes a
-configuration file path.
-
-The solver mode comes from, in order: `solver_mode=` on the command line
-(`just solver_mode=manual run <session>`), the session's own `solver_mode:`, and
-otherwise `assisted` under `just` or `continuous` under `ros2 launch`. If you launch with `ros2 launch` directly, give
-`session.launch.py` an explicit path:
+`just run` starts the data source and the calibration graph. It accepts a path or looks up a bare session name in `./sessions/` and the installed share. `just demo` runs `sample3-hollow-velodyne`. For direct launch, pass the session directory or its `session.yaml` as an explicit path.
 
 ```bash
 ros2 launch lctk_launch session.launch.py \
     session:="$HOME/calib/my-rig"
 ```
 
-Direct `session.launch.py` uses the session's `solver_mode:`, else `continuous`. To get
-assisted capture and the review page, include `solver_mode:=assisted` in that launch
-command.
+An explicit mode such as `just solver_mode=manual run ~/calib/my-rig` or `solver_mode:=assisted` on the ROS launch command takes precedence over the manifest's `solver_mode:`. With neither setting, `just` defaults to `assisted` and direct ROS launch defaults to `continuous`.
+
+### Run playback and calibration separately
+
+Start these commands in separate sourced terminals when you want to control the two halves independently. For a live rig with everything already publishing, run only the calibration command.
+
+```bash
+# Data source and configured live or bag image bridges
+ros2 launch lctk_launch session_data.launch.py session:="$HOME/calib/my-rig"
+```
+
+```bash
+# Calibration graph
+ros2 launch lctk_launch calibrate.launch.py config_file:="$HOME/calib/my-rig/session.yaml"
+```
+
+`just sample-data ~/calib/my-rig` and `just calibrate ~/calib/my-rig/session.yaml` run the same halves through `play_launch`. Calibration-only launch also accepts a plain calibration YAML. When it reads a session manifest, it validates the `data:` section. Playback and any configured `data.republish` bridges run from the data-source launch.
+
+## Startup refusals
+
+| What the check reports | What to inspect |
+|---|---|
+| Missing session path or missing `session.yaml` | Pass the session directory or manifest path. |
+| Missing data path, `metadata.yaml`, `lidar.pcap`, or `video.avi` | Check the resolved `data.path` or `data.dir` and the files inside it. |
+| Missing device topic for `live` or `bag`, or explicit topic for `pcap_avi` | Apply the [topic rules for that data source](#choose-a-data-source). |
+| Device topic absent from bag metadata and republish outputs | Compare the configured name with the recorded topic or the bridge output. |
+| Unresolvable substitution, unknown key, or device `frame_id` | Check the path syntax and [supported settings](./configuration.md). |
+| Bag offers `best_effort` for a `reliable` subscription | Check both device and session `qos:` settings. |
+| Timestamp failures during `lctk_session check` | Follow the per-topic stamp diagnostics and fix the clock or recording before calibrating. |
 
 ## Run outputs
 
@@ -179,6 +177,4 @@ review page's archive action does not prompt for one. Keep the session manifest 
 the exact target/detector files together with the resulting archive so the calibration
 can be reviewed later.
 
-For the complete set of manifest fields and detector settings, see
-[Configuration](./configuration.md). For field capture and review, see the
-[Field Validation Runbook](./field-validation.md).
+For target, detector, and camera settings, see [Configuration](./configuration.md). For field capture and review, see the [Field Validation Runbook](./field-validation.md).

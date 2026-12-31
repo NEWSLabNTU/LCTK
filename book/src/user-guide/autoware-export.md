@@ -60,6 +60,18 @@ The exporter uses `sensor_kit_base_link` as its default kit frame. If your YAML 
 different root key, pass `--kit-frame <frame>` and use that frame as the parent in the
 TF verification command below.
 
+## Transform composition
+
+With `T_A_from_B` denoting a transform that maps coordinates from frame `B` to frame `A`, the v6 Detection Archive's `transform.rvec` and `transform.tvec` encode `T_optical_from_lidar`. The exporter uses the existing LiDAR entry for `T_kit_from_lidar` and the ROS optical axes convention for `T_camera_link_from_optical`. It composes the camera-link pose under the kit frame as follows.
+
+```text
+T_kit_from_camera_link = T_kit_from_lidar
+                       × inverse(T_optical_from_lidar)
+                       × inverse(T_camera_link_from_optical)
+```
+
+The YAML entry stores translation in metres and fixed-axis roll, pitch, and yaw in radians. Supply the saved archive as-is so the exporter applies these conversions once.
+
 ## Write and verify
 
 After checking the preview, run the same command without `--dry-run`:
@@ -80,7 +92,4 @@ system's normal TF tools, substituting your actual frame names:
 ros2 run tf2_ros tf2_echo sensor_kit_base_link camera0/camera_link
 ```
 
-For capture review and field checks before export, see the
-[Field Validation Runbook](./field-validation.md).
-For a held-out reprojection check against separately captured observations, see
-[Extrinsic Validation](./extrinsic-validation.md).
+For capture review and field checks before export, see the [Field Validation Runbook](./field-validation.md). For held-out reprojection scoring in a workspace with a separate evaluator implementation, see the [Extrinsic Validation exercise](./extrinsic-validation.md).

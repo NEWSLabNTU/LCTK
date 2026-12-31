@@ -19,27 +19,23 @@ source install/setup.bash
 just test
 ```
 
-This runs Rust workspace tests with Cargo Nextest and the Python test suites registered
-in the root `justfile`, including launch/session, synchronization, both solvers,
-quality, target loading, export, judge, and setup checks. The recipe also checks that
-Rust test targets can be collected before reporting a test result.
+This runs Rust workspace tests with Cargo Nextest and the Python test suites registered in the root `justfile`. The Python suites cover launch and sessions, synchronization, pairwise and joint calibration, projects and pipelines, quality, target loading, export, setup, and the distribution front end. The recipe also checks that Cargo Nextest can collect Rust test targets.
 
 Rust tests live in each crate's `tests/` directory and inline `#[cfg(test)]` modules.
 Python tests live under the relevant ROS package's `test/` directory. The repository
 uses `just test` as the complete entry point rather than running `cargo test` or
 `colcon test` against an assumed package layout.
 
-## Exercise shipped sessions
+## Exercise playback and example projects
 
-`just test` does not replay every sample through the complete ROS graph. For the
-slower launch/data integration checks, run:
+Run the integration check that matches the behavior you are changing.
 
-```bash
-just smoke
-```
+| Command | What it checks |
+|---|---|
+| `just smoke` | Launches available shipped sessions selected by the smoke suite and checks that detector topics emit real detections. This verifies data flow through the ROS graph. |
+| `just test-examples` | Runs the rendered example project through `lctk` and checks sensor poses and clock offsets against its ground truth. Recorded examples run when their data is available through `LCTK_DATA_ROOT`. |
 
-This runs the session smoke tests under `ros/lctk_launch/smoke/`; it requires a built
-and sourced workspace and takes longer than the unit and package tests.
+Both commands use the built workspace and take longer than the package tests. See [example projects](../user-guide/projects.md#examples) for the available runs.
 
 ## Lint and documentation checks
 
