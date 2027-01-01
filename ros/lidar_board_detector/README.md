@@ -4,13 +4,11 @@ A ROS 2 node for detecting calibration boards in point cloud data.
 
 ## Overview
 
-This node processes 3D point cloud data to detect hollow calibration boards used for LiDAR-camera calibration. It identifies planar boards with specific geometric patterns and publishes their 3D positions and orientations.
+This node detects solid and perforated Calibration Targets in point clouds. It publishes target observations for pairwise and joint calibration. See [Calibration Target Detection](../../book/src/developer-guide/target-detection.md) for the geometry, estimator paths, and debug topics.
 
 ## Requirements
 
-- ROS 2 Humble or later
-- Rust 1.56 or later
-- rclrs (ROS 2 Rust client library)
+Build with the project's [ROS 2 Humble development environment](../../book/src/developer-guide/build-system.md).
 
 ## Quick Start
 
@@ -28,10 +26,10 @@ ros2 run lidar_board_detector lidar_board_detector \
 ## ROS Topics
 
 ### Subscriptions
-- `/input_pointcloud` (sensor_msgs/PointCloud2): Input point cloud data
+- `input_pointcloud` (`sensor_msgs/PointCloud2`) receives the sensor cloud. Session launch remaps it to the configured LiDAR topic.
 
 ### Publications
-- `/calibration_board_detections` (vision_msgs/Detection3DArray): Detected calibration boards with 3D poses
+- `calibration_board_detections` (`vision_msgs/Detection3DArray`) publishes target poses under the node's namespace. `board_observation` supplies square and plane observations for Constellation.
 
 ## Configuration
 
@@ -42,9 +40,7 @@ The node reads two required, separately-scoped configuration files -- see the re
 - **Detector Tuning** (sensor-specific ICP/RANSAC parameters; no geometry), e.g.
   `config/board/hollow_1000/velodyne.json5`
 
-A crop-box config is additionally required when the Detector Tuning preset selects
-`detection_mode: "bbox"` (e.g. `sessions/sample3-hollow-velodyne/bbox.json5`); the shipped
-`bbox_free` presets don't need one.
+A crop-box config is required when Detector Tuning selects `detection_mode: "bbox"`. See the [crop-box example](../../book/src/user-guide/configuration.md#crop-box) for the file format and runtime parameters.
 
 ## ROS Parameters
 

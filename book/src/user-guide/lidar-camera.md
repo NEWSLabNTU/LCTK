@@ -25,9 +25,7 @@ just check /path/to/session
 
 ## Run and capture
 
-For a live rig, start the sensors first. For a bag or pcap/AVI recording, the session
-launch starts playback as well. Run assisted capture and disable the optional quality
-judge unless the session has matching ground-truth data:
+For a live rig, start the sensors first. For a bag or pcap/AVI recording, the session launch starts playback as well. Run assisted capture with `enable_judge=false` for a new rig. The optional judge reads the ground truth configured by its own launch file, which the session manifest does not override. [Judge launch settings](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/launch/calibration_judge.launch.xml#L17)
 
 ```bash
 just solver_mode=assisted enable_judge=false run /path/to/session
@@ -75,13 +73,9 @@ source install/setup.bash
 ros2 topic echo /calibration/top_front_center/extrinsic_transform
 ```
 
-The `just` run commands enable the point-cloud overlay and RViz by default. The default
-RViz layout displays the overlay image on `/calibration/pointcloud_overlay`; a
-session-specific `rviz.rviz` may use a different layout. For direct `ros2 launch`,
-enable the overlay explicitly with `enable_overlay:=true`.
-The overlay helps check the estimated alignment, but a plausible image alone does not
-prove the transform is correct. Check frame IDs, Target Identity, repeatability, and
-independent field measurements as part of validation.
+The `just` run commands enable the point-cloud overlay and RViz by default. Add an Image display for `/calibration/pointcloud_overlay` if the selected layout lacks it. With direct `ros2 launch`, pass `enable_overlay:=true`. The transform's parent is the LiDAR frame and its child is the camera optical frame for this workflow. Confirm both against the observed message headers and check alignment over multiple placements and on independent data. [Transform direction test](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lidar_to_camera_solver/test/test_transform_direction.py#L91)
+
+For an example that ties the settings to observations, the shipped demo pairs the hollow 1000 mm target with `hollow_1000/velodyne_bbox.json5` and a session-local crop. Its [Quick Start](./quickstart.md#check-the-two-detection-streams) gives the exact detection and transform topics. For your rig, start by checking that the filtered LiDAR view contains the target's plane and rims and that the detected image corners match the physical fiducials. If both streams look plausible but the overlay shifts with target motion, check timestamp alignment and CameraInfo before adjusting the extrinsic.
 
 ## Choosing settings
 

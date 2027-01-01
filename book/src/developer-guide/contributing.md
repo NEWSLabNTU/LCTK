@@ -52,6 +52,14 @@ run.
 
 The root `AGENTS.md` has more detailed examples and project-specific rules.
 
+## Investigate a calibration change
+
+- Reproduce one case with a named session and a known recording. Enable `debug_mode` and use [the detector stages](./target-detection.md#background-and-diagnostics) to find the first result that differs. Record the session, observed frame labels, and the relevant node log with the change.
+- For launch changes, inspect the configured topics with `just check`, then review the Node Plan tests before replaying the graph. For geometry changes, start with the shared Rust and Python geometry fixtures described in [Testing](./testing.md#run-a-focused-check).
+- For runtime regressions, use the installed executable from the `test-release` build so a debugger or profiler can resolve symbols. Capture the failing command or node PID and the playback workload with the results. When comparing timings, use the same recording, preset, solver mode, and debug settings.
+
+When reviewing a change, check ownership, units, and transform direction where data crosses package boundaries. For user-facing changes, include a reproducible command, the result you observed, and the relevant verification limits in the change summary. Use [Troubleshooting](../user-guide/troubleshooting.md#collect-evidence-for-a-report) for the evidence to include.
+
 ## Issues, documentation, and generated files
 
 File each finding as a GitHub issue with `A-`/`C-`/`P-` labels. Multi-step work gets a

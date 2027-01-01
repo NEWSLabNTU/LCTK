@@ -102,6 +102,8 @@ process working directory.
 
 For pcap/AVI playback, `data.lidar.model` and `data.lidar.rpm` configure the player. Use `data.camera.info_url` to supply a camera calibration file. For a live or bag source, see [camera inputs](./configuration.md#camera-calibration-data) for direct compressed detection and `data.republish` bridges.
 
+For a bag, `lctk_bag_play` waits for subscriptions to the configured LiDAR topics and compressed inputs of image bridges before playing. It gives up after 60 seconds, names the missing subscriptions, and starts playback anyway. Start both halves promptly if you launch them separately. [Bag player](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/lctk_launch/bag_play.py#L68)
+
 ## Topics, frames, and reliability
 
 For `pcap_avi`, the playback for a LiDAR named `top` and a camera named `front` uses these topics.
@@ -156,6 +158,23 @@ ros2 launch lctk_launch calibrate.launch.py config_file:="$HOME/calib/my-rig/ses
 ```
 
 `just sample-data ~/calib/my-rig` and `just calibrate ~/calib/my-rig/session.yaml` run the same halves through `play_launch`. Calibration-only launch also accepts a plain calibration YAML. When it reads a session manifest, it validates the `data:` section. Playback and any configured `data.republish` bridges run from the data-source launch.
+
+### RViz layout
+
+`session.launch.py` chooses the explicitly supplied `rviz_config:=` first, then `rviz.rviz` in the session directory, then the shared `config/rviz/calibration.rviz`. Calibration-only launch uses its own default unless you pass `rviz_config:=` explicitly. A layout can refer to specific devices, topics, and frame labels. Set its Fixed Frame and displays for the running rig. [Layout selection](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/launch/session.launch.py#L56)
+
+### Find an example
+
+Run `just sessions` to see which recordings are present locally. Read the session's own README for rig notes, data requirements, and the level of verification.
+
+| Example | Data and verification |
+|---|---|
+| `sample3-hollow-velodyne` | The pcap and AVI ship in git. `just demo` uses them to demonstrate both detectors and the LiDAR-camera transform on one Board Placement. |
+| `sample1`, `sample2`, `sample4`, `sample5` | The recordings ship in git. The session READMEs record detection smoke results. They do not supply ground truth for an extrinsic. |
+| `twolidar-vlp32-falcon`, `solid600-handheld-vlp`, `solid600-handheld-seyond`, `constellation-solid600-handheld` | These examples use bags supplied separately. Check each README and the manifest's `data.path`. |
+| `seyond-left`, `seyond-right`, `multi-host-example` | Live session manifests. Start the actual sensors or an appropriate source before launching calibration. |
+
+For a whole-rig run with ground truth and generated sensor data, use the simulation in [example projects](./projects.md#examples).
 
 ## Startup refusals
 

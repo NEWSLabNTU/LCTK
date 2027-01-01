@@ -69,9 +69,9 @@ $(find-pkg-share lctk_launch)/config/board/<target>/
 $(find-pkg-share lctk_launch)/config/aruco/
 ```
 
-Only add `bbox_config` when the selected Detector Tuning uses `detection_mode: "bbox"`.
-The box describes the target's location in a particular recording, so keep it in the
-session directory:
+### Crop box
+
+For Detector Tuning with `detection_mode: "bbox"`, keep a recording-specific box beside the session manifest. The example below uses the shipped hollow 1000 mm Velodyne crop preset.
 
 ```yaml
 markers:
@@ -80,8 +80,29 @@ markers:
     bbox_config: $(session-dir)/bbox.json5
 ```
 
-Do not add a crop box for a `bbox_free` preset. Do not copy target geometry into a
-detector preset.
+A `bbox.json5` stores its centre and dimensions in metres in the point-cloud frame. Its quaternion is in `[x, y, z, w]` order. These are the values from the shipped sample's crop box.
+
+```json5
+{
+  pose: {
+    translation: [2.6, 0.0, 0.35],
+    rotation: [0.0, 0.0, 0.0, 1.0],
+  },
+  size_xyz: [3.1, 3.94, 2.2],
+}
+```
+
+For your recording, start with a box around the target in the raw point cloud. Launch with `debug_mode=true` and compare the box marker and filtered points in RViz. While the detector is running, use `ros2 node list` to find it and `ros2 param list <node>` to see the available crop parameters. For the sample, the following command sets the box length along local X at runtime.
+
+```bash
+ros2 param set /calibration/top_calibration_board/lidar_board_detector bbox_size_x 3.1
+```
+
+Keep the whole target inside the crop and watch that background surfaces do not dominate the filtered points. Record the final parameters in the session's `bbox.json5` for the next run. For `bbox_free`, choose a foreground method as described in [Calibration Target Detection](../developer-guide/target-detection.md#background-and-diagnostics). The live crop parameters are defined in the [LiDAR detector](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lidar_board_detector/src/main.rs#L504).
+
+### Orientation reference
+
+Use `sensor_up_axis` to select the LiDAR sensor axis that points up in its mounting. For example, `board/solid_600/velodyne.json5` uses `z`, and the corresponding solid 600 mm Target Definition requires local `+Y` to point up. The solid estimator uses these together to choose the target's top corner. The perforated target resolves its in-plane orientation from the cutouts. Some presets still contain `initial_inplane_rotation_deg` from the previous detector. The current pose estimator chooses from the fitted square's orientation candidates, so that field has no effect. See [the target frame and estimator](../developer-guide/target-detection.md).
 
 ## Camera calibration data
 
@@ -128,6 +149,8 @@ defaults and their roles are:
 | `novelty_orientation_tol_deg` | `5.0` | Orientation tolerance for treating a placement as new. |
 | `review_bind_host` | `127.0.0.1` | Address for the unauthenticated review page. |
 | `review_port` | `8080` | Base review port; additional LiDAR-camera pairs use the next ports. |
+| `review_jpeg_quality` | `80` | JPEG encoding quality for retained camera previews. |
+| `review_max_previews` | `64` | Maximum retained camera previews. Older previews can be evicted while their Captures remain in the Detection Buffer. |
 
 The review page can change the three `stability_*` values while it is running. Tune
 them against your sensor's observed pose noise and review the resulting Captures;

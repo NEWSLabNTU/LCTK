@@ -41,6 +41,18 @@ To preview the setup plan without installing, use `./setup.sh --dry-run`. To ins
 or check the installed dependencies later, use `./setup.sh --status` or
 `./setup.sh --verify`.
 
+The default plan installs ROS 2 and its workspace dependencies, Rust and colcon tooling, the system Python stack, and the OpenCV, SFCGAL, packet-capture, and GStreamer dependencies. Use `./setup.sh --list` to see the available step IDs. The table points to focused recovery commands for the source setup.
+
+| If you see | Check or rerun |
+|---|---|
+| Missing C/C++ compiler or Clang headers | `./setup.sh --only build-tools` |
+| Missing `SFCGAL/capi/sfcgal_c.h` | `./setup.sh --only geometric-libs` |
+| OpenCV package or headers unresolved | `./setup.sh --only opencv` and reopen the shell to pick up the OpenCV environment. |
+| Demo video fails to decode | Run `gst-inspect-1.0 avdec_mpeg4`. If the decoder is missing, rerun `./setup.sh --only gstreamer`, which installs `gstreamer1.0-libav`. |
+| NumPy or OpenCV import errors, or setuptools editable-install errors | Inspect which Python installation is being imported. Keep the system packages used by ROS 2 Humble and see [build environment recovery](../developer-guide/build-system.md#recover-by-symptom). |
+
+The [setup steps](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/setup/steps.py) define their dependency order and verification commands.
+
 ## 3. Try the sample session
 
 ```bash

@@ -84,12 +84,12 @@ ros2 run lctk_autoware_export export \
   --lidar-frame velodyne_top_base_link
 ```
 
-The exporter updates only the selected camera entry and creates a `.bak` backup next
-to the YAML on the first write. Then inspect the resulting transform with the target
-system's normal TF tools, substituting your actual frame names:
+The exporter updates the six pose fields of the selected camera entry and creates a `.bak` backup next to the YAML on the first write. It uses round-trip YAML loading and dumping to retain comments, order, quotes, and unrelated entries. The serializer may change formatting. Review the diff against your original file before deploying it. Then inspect the resulting transform with the target system's normal TF tools, substituting your actual frame names.
 
 ```bash
 ros2 run tf2_ros tf2_echo sensor_kit_base_link camera0/camera_link
 ```
 
 For capture review and field checks before export, see the [Field Validation Runbook](./field-validation.md). For held-out reprojection scoring in a workspace with a separate evaluator implementation, see the [Extrinsic Validation exercise](./extrinsic-validation.md).
+
+The [xacro integration test](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_autoware_export/test/test_e2e_xacro.py#L72) checks that a minimal xacro using exported YAML produces the expected camera joint transform. Use the TF check above to verify your installed Autoware configuration and frame chain.

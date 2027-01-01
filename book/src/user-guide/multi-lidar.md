@@ -44,6 +44,22 @@ selected output message with the session and field record.
 
 ## Check the output
 
+For `twolidar-vlp32-falcon`, the manifest names these input and detection topics.
+
+| Device | Point cloud | Target detections |
+|---|---|---|
+| `top_lidar` | `/lidar/vlp32/velodyne_points` | `/calibration/top_lidar_calibration_board/calibration_board_detections` |
+| `front_lidar` | `/lidar/falcon/iv_points` | `/calibration/front_lidar_calibration_board/calibration_board_detections` |
+
+Source the workspace in a second terminal. Check for messages with a populated detection array on both topics before looking for the transform.
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 topic echo --once /calibration/top_lidar_calibration_board/calibration_board_detections
+ros2 topic echo --once /calibration/front_lidar_calibration_board/calibration_board_detections
+```
+
 The solver output is named from the LiDAR device names in the session:
 
 ```text
@@ -67,6 +83,6 @@ source install/setup.bash
 ros2 topic echo --once /calibration/top_lidar_front_lidar/lidar_to_lidar_transform
 ```
 
-If no transform appears, check the concrete detection topics and the bag metadata
-against the manifest. Do not assume a fixed detection rate; it depends on the sensors,
-target, and scene. Use [Troubleshooting](./troubleshooting.md) for the next checks.
+In the output, the first LiDAR's observed frame label is `header.frame_id` and the second is `child_frame_id`. For RViz, use the session's `rviz.rviz` to see each detector's intermediate and final target geometry. Set the Fixed Frame to the first LiDAR's observed frame if your recording differs from the example layout. Add the two raw point-cloud displays from the table to compare the views through the estimated TF tree. Compare alignment across several Board Placements before selecting a transform. See the [example manifest](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/sessions/twolidar-vlp32-falcon/session.yaml) and [Troubleshooting](./troubleshooting.md).
+
+The solver exposes `same_face_mode` as a node parameter for directly configured nodes. The session parser has no `same_face_mode` field. [LiDAR-to-LiDAR node parameters](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lidar_to_lidar_solver/lidar_to_lidar_solver/main.py#L78)

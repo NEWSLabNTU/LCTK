@@ -35,6 +35,7 @@
 # Developer Guide
 
 - [Architecture](./developer-guide/architecture.md)
+  - [Calibration Target Detection](./developer-guide/target-detection.md)
 - [Build System](./developer-guide/build-system.md)
 - [Testing](./developer-guide/testing.md)
 - [Contributing](./developer-guide/contributing.md)

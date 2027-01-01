@@ -72,6 +72,20 @@ The stillness gate measures the position and rotation span over the configured t
 
 Once the target is still, the novelty gate compares its position and plane tilt with the Board Placements already captured. The defaults are 5 cm and 5°. Turning the target within its plane alone does not add a new Board Placement. If the target is held still at a captured placement, move it or tilt its plane. See [Assisted capture settings](./configuration.md#assisted-capture-settings) for the window, cooldown, and novelty settings.
 
+## Read the diversity measures
+
+The diversity meter counts distinct Board Placements. It measures the largest angle between any two target plane normals, the spread in distance from the LiDAR, and the spread along the LiDAR Y axis. When coverage is weak, vary yaw and pitch, move the board nearer and farther, or work the sides of the field of view. The meter suggests 10 distinct placements, a 20° normal span, 1.5 m of depth range, and 1.0 m of lateral spread. These are collection targets. Use your rig's independent checks to decide whether the estimate is ready. [Diversity measures](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_quality/lctk_quality/diversity.py#L29)
+
+Camera previews have separate retention and JPEG settings. When the preview limit is reached, review can still show a valid Capture whose image has been evicted. See [review settings](./configuration.md#assisted-capture-settings).
+
+## Choose a pairwise mode
+
+| Mode | Capture and review |
+|---|---|
+| `continuous` | Solves from the latest valid Detection Pair. Use it for a quick alignment check. |
+| `manual` | Retains operator-selected Captures using the interactive controller. |
+| `assisted` | Retains still, novel observations and serves browser review. The manual controller can also attach. |
+
 ## Network access
 
 The review page has no authentication and defaults to listening on `127.0.0.1`, so it
@@ -95,7 +109,4 @@ assisted:
   export_lidar_frame: velodyne_top_base_link
 ```
 
-The LiDAR entry must already exist in the YAML. The review page previews the values
-before writing and requires confirmation. See
-[Exporting to Autoware](./autoware-export.md) for the file requirements and verification
-steps.
+The LiDAR entry must already exist in the YAML. The review page previews the values and asks for confirmation before writing. If the buffer or reviewed transform changes after preview, generate the diff again before confirming. See [Exporting to Autoware](./autoware-export.md) for file requirements and verification. [Preview confirmation check](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lidar_to_camera_solver/lidar_to_camera_solver/review_server.py#L696)

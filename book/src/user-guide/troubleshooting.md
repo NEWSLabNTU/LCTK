@@ -89,3 +89,26 @@ source install/setup.bash
 If a build or dependency installation is failing, see
 [Installation](./installation.md). For build-system or test failures, use the
 [Developer Guide](../developer-guide/build-system.md).
+
+## Find the log and the failing stage
+
+For a session run through `just run`, note the `Launcher log:` line in the terminal. It names the active `play_log/<run>/play_launch.log`. The corresponding `node/<name>/out` and `node/<name>/err` files separate the individual node logs. In a direct `ros2 launch` run, use the log directory reported by launch. You can set `ROS_LOG_DIR` to choose that directory.
+
+```bash
+just debug_mode=true log_level=debug run sample3-hollow-velodyne
+ros2 topic list -t
+```
+
+Run the topic command in another sourced terminal and substitute your session as needed. Start with the sensor inputs. If LiDAR input arrives but `no board selected` appears in the detector log, check the crop or foreground cloud and the selector's measured value against its threshold when reported. If the log shows `target rejected`, candidate selection succeeded and pose acceptance failed. Use the [detector diagnostics](../developer-guide/target-detection.md#background-and-diagnostics) to match that message to the appropriate debug topic. If the two detectors publish populated arrays, check the solver's pair synchronization and frame or Target Identity diagnostics before changing detector settings.
+
+## RViz opens when disabled
+
+If RViz opens when you run `just rviz_enabled=false demo`, check `play_launch --version`. Versions older than 0.15.0 can ignore the condition on the RViz include. Run `./setup.sh --only colcon-rust` to update the launcher.
+
+## RViz is blank or shows the wrong data
+
+Check that RViz and the graph use the same `ROS_DOMAIN_ID`, and that `ros2 topic list -t` shows the topics configured in the displays. Set **Fixed Frame** to an available frame, starting with the LiDAR cloud's header frame. Check whether the run loaded a session layout or the shared fallback. The fallback names topics for a particular rig, so switch its displays to your actual topics. See [RViz layout selection](./sessions.md#rviz-layout) or the [sample RViz walkthrough](./quickstart.md#view-the-cloud-and-target-in-rviz).
+
+## Collect evidence for a report
+
+Include the session manifest, selected Target Definition and Detector Tuning, `just check` output, and the input source and session launch command. Include the bag metadata for a recording. For a running graph, capture `ros2 node list`, `ros2 topic list -t`, the relevant sensor headers, and a short log excerpt from the failing node. Separate results observed on the shipped sample from those observed on your rig.

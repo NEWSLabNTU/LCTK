@@ -58,3 +58,20 @@ dependency update. Intentional dependency updates have a separate procedure in
 `docs/dependency-updates.md`.
 
 For known build recovery cases, see the repository's `AGENTS.md` under “Known Issues.”
+
+## Iterate on a change
+
+Run `just build` from the root after changing Rust or native code, an interface definition, or installed package data. The recipe uses symlink installs and Cargo's `test-release` profile, which inherits release optimization and includes debug symbols. Use the existing build tree for incremental work. After building, source the ROS underlay and `install/setup.bash` in the terminal that will launch nodes or run focused tests. [Workspace profile](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/Cargo.toml#L90)
+
+For a Python change, run `just lint-py` and the affected tests during iteration. For Rust, use the focused Nextest command in [Testing](./testing.md#run-a-focused-check). Run `just build` and `just test` for workspace verification. To reproduce a ROS issue without a display, start with the headless [Quick Start](../user-guide/quickstart.md#inspect-the-transform).
+
+## Recover by symptom
+
+| Symptom | Recovery |
+|---|---|
+| Cargo reports a yanked `sensor_msgs` version or a missing `rosidl_cargo` path | Run `just build` from the root. Its helpers reconcile generated message bindings and refresh the Cargo patches. If an interface edit still leaves stale generated files, follow Known Issue 7 in `AGENTS.md` before removing a build directory. |
+| A compiler cannot locate C++ or SFCGAL headers, or OpenCV cannot find its development package | Use the targeted setup steps in [Installation](../user-guide/installation.md#2-install-dependencies-and-build) and reload the environment. |
+| Colcon reports `--editable` errors, or OpenCV/Python imports fail | Check the Python executable and imports in the sourced terminal. User-site setuptools, NumPy, and SciPy can shadow the Ubuntu packages used by ROS. Follow the Python environment notes in `AGENTS.md`. |
+| The linker or installer reports `Text file busy` | Stop the affected launch and confirm the node has exited before rebuilding. See [launch troubleshooting](../user-guide/troubleshooting.md#find-the-log-and-the-failing-stage). |
+
+The build recipe checks interface generation and prunes dangling symlinks from the build and install trees. See the [build recipe](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/justfile#L45) and [Known Issues](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/AGENTS.md#known-issues) for the recovery procedures.

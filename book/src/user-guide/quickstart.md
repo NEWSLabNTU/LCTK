@@ -1,7 +1,6 @@
 # Quick Start
 
-First complete [Installation](./installation.md). This quick start runs LCTK against
-the included sample recording.
+First complete [Installation](./installation.md). This quick start runs LCTK against the included sample recording.
 
 From the repository root, validate and run the sample session:
 
@@ -10,11 +9,7 @@ just check sample3-hollow-velodyne
 just demo
 ```
 
-The check confirms that the session files and configuration are available. The demo
-plays the recorded LiDAR and camera data and launches the calibration graph. While it
-runs, the launch status page is at <http://localhost:8000> and assisted capture review
-is at <http://localhost:8080>. The demo enables RViz by default. If you are running
-headless, disable it explicitly:
+The check confirms that the session files and configuration are available. The demo plays the recording and launches calibration with RViz. Its launch status page is at <http://localhost:8000> and assisted capture review is at <http://localhost:8080>. On a headless system, skip RViz with the command below. Both web pages remain available.
 
 ```bash
 just rviz_enabled=false demo
@@ -35,5 +30,25 @@ ros2 topic hz /calibration/top_calibration_board/calibration_board_detections
 ```
 
 The first topic carries camera fiducial detections and the second carries LiDAR target detections. Their names come from the `front_center` camera, `top` LiDAR, and `calibration_board` entry in this sample's manifest. If either stream is missing, use [Troubleshooting](./troubleshooting.md) to check its sensor input.
+
+## Inspect the transform
+
+Stop the assisted demo and restart it in continuous mode so the solver publishes from the latest valid Detection Pair without waiting for a manual or automatic Capture. Run this command from the repository root. Omit `rviz_enabled=false` to open RViz as well.
+
+```bash
+just solver_mode=continuous rviz_enabled=false demo
+```
+
+In the sourced terminal, echo one transform while the demo is running.
+
+```bash
+ros2 topic echo --once /calibration/top_front_center/extrinsic_transform
+```
+
+The sample has parent frame `top` and child frame `front_center_optical_frame`. The message expresses the camera optical frame's pose in the LiDAR frame. It confirms the solver found an estimate from the recording. For deployment, follow the [Field Validation Runbook](./field-validation.md).
+
+## View the cloud and target in RViz
+
+The shared RViz layout is configured for a Seyond rig. For this sample, set **Fixed Frame** to `top`, add a **PointCloud2** display for `/sensing/lidar/top/pointcloud_raw`, and add a **MarkerArray** display for `/calibration/top_calibration_board/debug/final_board_pose`. The point-cloud overlay appears as an **Image** on `/calibration/pointcloud_overlay` when the overlay is enabled. Compare the pose marker with the board in the cloud and the projected board points with its image.
 
 Press Ctrl+C in the demo terminal to stop the run. To use your own recording or sensors, start with [Projects](./projects.md) for a joint solve or [Calibration Sessions](./sessions.md) for direct ROS launch and pairwise workflows.

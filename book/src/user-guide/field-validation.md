@@ -43,12 +43,17 @@ starts the data source with the graph:
 just solver_mode=assisted enable_judge=false run ~/calib/my-rig
 ```
 
-The launch status page is at <http://localhost:8000>; assisted review is at
-<http://localhost:8080>. Confirm that the camera image and LiDAR detections are
-arriving, and that both sensors see the same physical Calibration Target. Use
-`just check` to confirm the configured sensor topics, and inspect sensor message headers
-to confirm their frame labels. Use the manifest and `ros2 topic list` for the
-corresponding detector and solver topics.
+The launch status page is at <http://localhost:8000> and assisted review is at <http://localhost:8080>. Use `just check` to confirm the configured inputs, and inspect the live message headers for the frames they carry. The commands below use the topic names from the `seyond-left` template. Substitute the topics and message types for your run.
+
+```bash
+ros2 topic echo --once /lidar/falcon/iv_points --field header
+ros2 topic echo --once /camera/left/image_raw --field header
+ros2 topic echo --once /camera/left/camera_info --field header
+ros2 topic echo --once /calibration/left_camera/aruco_detections --field detections
+ros2 topic echo --once /calibration/seyond_lidar_calibration_board/calibration_board_detections --field detections
+```
+
+An empty detection array means the node is receiving data but did not detect the target on that observation. Look for populated arrays while both sensors see the same target. Unsynchronized streams or a missing CameraInfo publisher can still prevent a solve after the detectors begin publishing. Follow [Troubleshooting](./troubleshooting.md) if inputs, detections, or pairs are missing.
 
 If your workflow requires operator-selected captures, use `solver_mode=manual` and
 the interactive controller instead. See the manual workflow in
@@ -65,6 +70,12 @@ Review the image evidence and remove poor captures. Check the Quality Verdict as
 assessment of the current Capture set, not as a pass/fail claim about the physical
 rig. Preserve the Detection Archive with the session and configuration used to create
 it.
+
+Once the review shows an estimate, echo a transform and record its parent and child labels. For the template pair, use the command below. Compare the labels with the LiDAR and camera observation headers before interpreting the values.
+
+```bash
+ros2 topic echo --once /calibration/seyond_lidar_left_camera/extrinsic_transform
+```
 
 ## 4. Validate independently
 

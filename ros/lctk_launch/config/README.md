@@ -4,11 +4,7 @@ This is the **shared library**: files describing things that exist independently
 recording — a physical target, a sensor model's detector tuning, the ArUco detector's own
 knobs.
 
-Anything specific to one recording lives in that recording's **session** directory instead:
-its data source, topics and frame ids, crop box, camera intrinsics, sync window and RViz
-layout. See `sessions/README.md` and `book/src/user-guide/sessions.md`. That split is not
-tidiness — a crop box says where a board sat during one recording, and sharing one between two
-rigs is what silently killed the shipped demo (M-29).
+Keep run-specific settings in the session directory. These include the source, topic names, crop box, camera intrinsics, synchronization window, and RViz layout. Frame labels come from message headers. See the [session guide](../../../book/src/user-guide/sessions.md) and [crop-box example](../../../book/src/user-guide/configuration.md#crop-box).
 
 ## Directory Structure
 
@@ -62,17 +58,14 @@ theirs that way, and `session.launch.py` forwards them automatically.
 
 ### Calibration Configs
 
-Full calibration configs (devices, markers, sync, pairs) are **session manifests** now, in
-`sessions/<name>/session.yaml`. See the repo root `AGENTS.md`'s "Calibration Sessions"
-section for the schema and a description of each shipped session, or run
-`ros2 run lctk_launch lctk_session list`.
+The typical calibration config is a session manifest in `sessions/<name>/session.yaml`. Calibration-only launch also accepts the calibration fields in a plain YAML without `data:`. See [Configuration](../../../book/src/user-guide/configuration.md) for the main fields or run `ros2 run lctk_launch lctk_session list` for the installed sessions.
 
 A config may also carry an optional `assisted:` section, read only by
 `solver_mode=assisted`. It is optional -- unlike `sync:` -- because `continuous` and
 `manual` read none of it, so refusing a config that omits it would break both modes over a
 setting neither uses. An unknown key inside the section *is* refused, since silently
 ignoring a misspelling would leave you tuning a value that never reaches the node. Keys and
-defaults are documented in `book/src/user-guide/assisted-capture.md`.
+defaults are documented in [Assisted capture settings](../../../book/src/user-guide/configuration.md#assisted-capture-settings).
 
 ## Usage in Launch Files
 
@@ -109,7 +102,7 @@ ros2 pkg prefix lctk_launch
 ## Adding New Configurations
 
 1. Place configuration files in the appropriate subdirectory
-2. Update `CMakeLists.txt` if adding new file extensions
+2. Keep package data under `config/` so `lctk_launch/setup.py` installs it with its directory structure.
 3. Reference the file from a calibration config's `target_config`/`detector_config`/
    `bbox_config`/`aruco_detector_config` key, using `$(find-pkg-share lctk_launch)/config/<subdir>/<file>`
 
