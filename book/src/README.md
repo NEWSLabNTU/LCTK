@@ -3,6 +3,82 @@
 LCTK helps robotics teams estimate the transforms between LiDAR and camera sensors,
 and align multiple LiDARs, using observations of a physical Calibration Target.
 
+A LiDAR point is measured in the LiDAR's own coordinate frame. To place it on a camera image, express the point in the camera frame using an **extrinsic transform**, then project it using the camera intrinsics. LCTK estimates the sensor relationship from observations of the same known target.
+
+```mermaid
+flowchart TB
+    Target["Physical calibration target"]
+    subgraph CameraPath["Camera processing"]
+        Image["Camera images"] --> Corners["Detect marker corners"]
+    end
+    subgraph LidarPath["LiDAR processing"]
+        Cloud["LiDAR point clouds"] --> Board["Detect target geometry"]
+    end
+    subgraph Calibration["Calibration and review"]
+        Solve["Estimate sensor relationship"] --> Transform["Extrinsic transform"]
+        Solve --> Quality["Quality assessment"]
+    end
+    Target -->|Observed by| Image
+    Target -->|Observed by| Cloud
+    Corners --> Solve
+    Board --> Solve
+    Intrinsics["Camera intrinsics"] --> Solve
+    Transform --> Uses["Image overlay or export"]
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Image,Corners,Intrinsics camera
+    class Cloud,Board lidar
+    class Solve,Transform,Quality calibration
+    class Target,Uses output
+    style CameraPath fill:none,stroke:#8593a5
+    style LidarPath fill:none,stroke:#86928d
+    style Calibration fill:none,stroke:#a18f7e
+```
+
+The target's position and tilt should vary across observations. Repeating the same view can produce an estimate without giving the solver enough geometric information to constrain it well. Review the quality report and validate on separate observations.
+
+## Choose a workflow
+
+**Pairwise calibration** estimates one LiDAR–camera or LiDAR–LiDAR relationship at a time. Manual and assisted LiDAR–camera modes let you retain and review observations. **Constellation** combines observations from the rig in a joint solve, estimating sensor poses and clock offsets relative to a reference sensor.
+
+```mermaid
+flowchart LR
+    subgraph Observations["Sensor observations"]
+        L1["LiDAR observations"]
+        L2["Other LiDAR observations"]
+        Cam["Camera observations"]
+    end
+    subgraph JointSolve["Joint calibration"]
+        Joint["Constellation solver"]
+    end
+    subgraph Results["Results"]
+        Poses["Sensor poses"]
+        Clocks["Relative clock offsets"]
+        Report["Quality report and exports"]
+    end
+    L1 --> Joint
+    L2 --> Joint
+    Cam --> Joint
+    Joint --> Poses
+    Joint --> Clocks
+    Joint --> Report
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class L1,L2 lidar
+    class Cam camera
+    class Joint calibration
+    class Poses,Clocks,Report output
+    style Observations fill:none,stroke:#86928d
+    style JointSolve fill:none,stroke:#a18f7e
+    style Results fill:none,stroke:#747c88
+```
+
+A **project** (`lctk.yaml`) describes a rig and its recordings and runs Constellation. A **session** (`session.yaml`) configures a single ROS launch and can use either solver path. Start with the demo if you want to see the pieces working first.
+
 ## Choose a task
 
 ### Try the shipped demo

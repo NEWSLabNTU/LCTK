@@ -1,10 +1,59 @@
 # LCTK - LiDAR Camera Toolkit
 
-LCTK estimates extrinsic transforms for LiDAR and camera rigs using a physical Calibration Target. It supports pairwise LiDAR-camera and LiDAR-LiDAR calibration, joint calibration with Constellation, and tools for capture review, visualization, and export.
+LCTK estimates how LiDARs and cameras are positioned and oriented relative to one another. This relationship is called an extrinsic transform. With it, you can express points from multiple LiDARs in a common frame or project a LiDAR point cloud onto a camera image to inspect alignment. LCTK runs on ROS 2.
 
-## Quick Start
+A sensor reports measurements in its own coordinate frame. For example, a point three metres in front of a LiDAR needs a transform before it can be placed in a camera image. LCTK estimates that position and orientation from observations of the same target.
 
-Use Ubuntu 22.04 with ROS 2 Humble for the source development workflow.
+## How calibration works
+
+1. **Observe a known target.** Place a physical Calibration Target where the sensors can see it. The camera records images and the LiDAR records point clouds.
+2. **Detect it in each sensor.** The camera detector finds ArUco marker corners; the LiDAR detector estimates the target's pose from its geometry.
+3. **Solve and assess.** A solver combines timestamped observations to estimate the sensor relationship. A quality assessment helps explain how well the captured geometry constrains the estimate.
+4. **Check and use the result.** Inspect alignment, validate with separate observations, and export the transform for your rig.
+
+```mermaid
+flowchart TB
+    Target["Physical calibration target"]
+    subgraph CameraPath["Camera processing"]
+        Image["Camera images"] --> Corners["Detect marker corners"]
+    end
+    subgraph LidarPath["LiDAR processing"]
+        Cloud["LiDAR point clouds"] --> Board["Detect target geometry"]
+    end
+    subgraph Calibration["Calibration and review"]
+        Solve["Estimate sensor relationship"] --> Transform["Extrinsic transform"]
+        Solve --> Quality["Quality assessment"]
+    end
+    Target -->|Observed by| Image
+    Target -->|Observed by| Cloud
+    Corners --> Solve
+    Board --> Solve
+    Intrinsics["Camera intrinsics"] --> Solve
+    Transform --> Uses["Image overlay or export"]
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Image,Corners,Intrinsics camera
+    class Cloud,Board lidar
+    class Solve,Transform,Quality calibration
+    class Target,Uses output
+    style CameraPath fill:none,stroke:#8593a5
+    style LidarPath fill:none,stroke:#86928d
+    style Calibration fill:none,stroke:#a18f7e
+```
+
+A transform can be estimated even when the observations do not constrain it well. Move and tilt the target through different positions, review the quality report, and check the result against independent data before deployment.
+
+## Choose a calibration workflow
+
+**Pairwise calibration** estimates one LiDAR–camera or LiDAR–LiDAR relationship at a time. In assisted LiDAR–camera mode, you retain observations and review the result in a browser.
+
+**Constellation** jointly estimates the sensor poses and relative clock offsets for a rig. It can connect sensors through overlapping observations. A [project](book/src/user-guide/projects.md) describes the rig and its recordings for a joint run; a [session](book/src/user-guide/sessions.md) configures one ROS launch and can run either solver path. The [architecture chapter](book/src/developer-guide/architecture.md) traces the data through the system.
+
+## Try the included demo
+
+The source workflow uses Ubuntu 22.04 and ROS 2 Humble. Build LCTK and run the bundled LiDAR-camera recording with the commands below. For setup details and the wheel option, see [Installation](book/src/user-guide/installation.md).
 
 ```bash
 git clone --recurse-submodules https://github.com/NEWSLabNTU/LCTK.git
@@ -15,87 +64,105 @@ just check sample3-hollow-velodyne
 just demo
 ```
 
-To see the sample's detection topics, estimate, and RViz displays, follow the [Quick Start](book/src/user-guide/quickstart.md). The sample contains one Board Placement.
-
-## Overview
-
-- Use an [LCTK project](book/src/user-guide/projects.md) to discover inputs, run a joint calibration with Constellation, and export the rig transforms.
-- Use [Calibration Sessions](book/src/user-guide/sessions.md) for direct ROS launches and [pairwise LiDAR-camera](book/src/user-guide/lidar-camera.md) or [LiDAR-LiDAR workflows](book/src/user-guide/multi-lidar.md).
-- Use [Assisted Capture](book/src/user-guide/assisted-capture.md) for browser review of retained observations, then follow [Field Validation](book/src/user-guide/field-validation.md) before deploying a transform.
-
-## System Architecture
-
-The [Architecture chapter](book/src/developer-guide/architecture.md) traces configuration through the Node Plan, sensor observations, solvers, and their outputs. The [Calibration Target Detection reference](book/src/developer-guide/target-detection.md) explains the shared target frame, the LiDAR estimator, and its diagnostics.
-
-## Installation
-
-The [installation guide](book/src/user-guide/installation.md) covers the source build and using an LCTK wheel with pip. In a source checkout, run `./setup.sh --status` to inspect the environment or `./setup.sh --only ros2` to install ROS and its prerequisites.
-
-## Usage
-
-### Using Sample Data
-
-`just demo` runs playback and calibration together. Use `just sample-data` for playback alone or `just rviz_enabled=false demo` to run calibration without RViz. See [Quick Start](book/src/user-guide/quickstart.md) for the full walkthrough.
-
-### Configuration Variables
-
-The [session guide](book/src/user-guide/sessions.md#run-a-session) explains the launch arguments, solver mode precedence, and playback-only and calibration-only commands. See `just --list` for current recipes and use assignments such as `solver_mode=manual` before the recipe name.
-
-### Using Your Own Data
-
-List the available sessions and copy a template before adapting it to the source, sensor topics, and physical target.
-
-```bash
-just sessions
-just new ~/calib/my-rig seyond-left
-just check ~/calib/my-rig
-just run ~/calib/my-rig
-```
-
-Edit the new manifest for your rig before running the check. The [configuration guide](book/src/user-guide/configuration.md) covers Target Definitions, Detector Tuning, crop boxes, camera transport, and CameraInfo. For a rig described by `lctk.yaml`, use the [Projects guide](book/src/user-guide/projects.md).
-
-### Visualization
-
-`just rviz` opens the shared layout. A session can select its own `rviz.rviz`. See the [sample walkthrough](book/src/user-guide/quickstart.md#view-the-cloud-and-target-in-rviz) for configuring a cloud display, target markers, or the pairwise image overlay.
-
-### Manual Solver Tools
-
-For operator-selected Captures, run a LiDAR-camera session with `solver_mode=manual` and attach `just extrinsic-solver-controller`. The controller also works with assisted mode. See the [capture workflow](book/src/user-guide/lidar-camera.md#run-and-capture).
-
-### Running and stopping a launch
-
-The `just` launch recipes run `play_launch` in the foreground. Monitor the run at <http://localhost:8000> and stop it with Ctrl+C in the launching terminal.
+The demo starts playback, calibration, and RViz. To run without RViz, use `just rviz_enabled=false demo`. From the host running the demo, open <http://localhost:8000> for launch status and <http://localhost:8080> for assisted capture review.
 
 <a id="stopping-a-launch"></a>
-If the launch leaves child nodes behind, see [Known Issues](AGENTS.md#known-issues) for identifying and stopping the affected process group.
 
-## Customization
+Press Ctrl+C in the launching terminal to stop. If child processes remain, see the [process group instructions](AGENTS.md#known-issues).
 
-The [configuration directory](ros/lctk_launch/config/README.md) contains shared Target Definitions and detector presets. Keep run-specific crop boxes, intrinsics, and layouts in the session directory. See [Build System](book/src/developer-guide/build-system.md#iterate-on-a-change) for when to rebuild.
+The recording contains one Board Placement, which lets you see the detectors and solver in action. Use a separate recording with varied placements to assess an estimate for your rig. The [sample walkthrough](book/src/user-guide/quickstart.md) shows how to inspect both detection streams, read the transform, and set up the RViz displays.
 
-## Troubleshooting
+Ready to work with your own recording? Continue to [Calibrate your own rig](#calibrate-your-own-rig).
 
-Use the [Troubleshooting guide](book/src/user-guide/troubleshooting.md) to follow the failing stage from sensor input through detection and solving. It covers launch logs, debug topics, and the details to collect when reporting a problem.
+## Calibrate your own rig
 
-## Development
+For both examples below, start with a ROS bag in which the sensors observe the same Calibration Target. Include the camera's `CameraInfo` along with its images and the LiDAR point clouds. Move the target through distinct positions and tilts in the sensors' shared view so the estimate has support from different viewing geometries.
 
-From the repository root, use `just build`, `just test`, and `just lint`. See [Build System](book/src/developer-guide/build-system.md) and [Testing](book/src/developer-guide/testing.md) for focused commands and integration checks.
+### Solve the rig jointly with a project
 
-### Using direnv (Optional)
+An `lctk.yaml` project describes the rig, its Calibration Targets, and its recordings. `lctk init --from-bag` drafts a project from the bag's topics, and `lctk run` starts a joint Constellation solve. In a terminal with ROS and the LCTK workspace sourced, replace `/path/to/bag` with your recording's directory.
 
-If you use direnv, install its shell hook and review the checkout's `.envrc` before running `direnv allow .`. You can also source `/opt/ros/humble/setup.bash` and `install/setup.bash` in each development terminal.
+`play_launch` 0.46.0 misreads the Constellation graph parameter and can stop the solver at startup. For `lctk run`, use a build that includes the [upstream parameter fix](https://github.com/nano-ros-project/play_launch/pull/476), such as a [recent nightly](https://github.com/nano-ros-project/play_launch/releases).
 
-## Contributing
+```bash
+mkdir -p ~/calib/my-rig-project
+cd ~/calib/my-rig-project
+lctk init --from-bag /path/to/bag
+# Edit lctk.yaml to confirm the sensor topics, LiDAR model, and Target Definition.
+lctk plan
+lctk run
+```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow and links to the developer guide.
+Review the resolved inputs and fix any gaps reported by `lctk plan` before running. After the solve, read the verdict in `runs/latest/report.md` before using the rig transforms in `runs/latest/transforms.yaml`. To work with more recordings or live sensors, see the [Projects guide](book/src/user-guide/projects.md). If the report flags weak coverage or clock offsets, see [how to collect observations for a joint solve](book/src/user-guide/constellation.md#capturing-well).
 
-## License
+### Run a pairwise calibration with a session
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+A `session.yaml` manifest configures the ROS 2 launch directly. This LiDAR-camera example starts from a bag-based template. From the checkout root, create the session, then edit `session.yaml` to set the bag path, sensor topics, image transport, Target Definition, and Detector Tuning for your rig. The template's recording is omitted when the session is copied.
 
-## Authors
+```bash
+just new ~/calib/my-session solid600-handheld-vlp
+# Edit ~/calib/my-session/session.yaml for your rig and recording.
+just check ~/calib/my-session
+just solver_mode=assisted enable_judge=false run ~/calib/my-session
+```
 
-This software is created and maintained by NEWSLAB, National Taiwan University.
+Open <http://localhost:8080> to review retained observations and the Quality Verdict as the bag plays. The [recorded bag walkthrough](book/src/user-guide/lidar-camera.md#record-and-calibrate-a-bag) covers manifest settings, capture review, and export. For two LiDARs, follow the [Multi-LiDAR Calibration guide](book/src/user-guide/multi-lidar.md).
 
-- Lin Hsiang-Jui (2022-)
-- philly12399 (2022-2023)
+### Validate and export
+
+Check the candidate transform against independent observations before deployment. Follow the [Field Validation Runbook](book/src/user-guide/field-validation.md), then use the [Autoware export guide](book/src/user-guide/autoware-export.md) if you need to update a sensor-kit configuration.
+
+## Finding your way around
+
+| Location | Start here for |
+|---|---|
+| [book/](book/src/SUMMARY.md) | Installation, calibration walkthroughs, troubleshooting, and developer guides |
+| [rust/](rust/) | Rust libraries for target geometry, detection, and point-cloud processing |
+| [ros/](ros/) | ROS 2 nodes, solvers, launch system, project command, and exporters |
+| [sessions/](sessions/) | Shipped session configurations and example recordings |
+| [docs/](docs/) | Design specifications and architecture decisions |
+| [AGENTS.md](AGENTS.md) | Project vocabulary, development conventions, and known issues |
+
+## Develop and contribute
+
+From the repository root, use `just build`, `just test`, and `just lint` to build and check your changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow.
+
+### Using direnv (optional)
+
+To load the ROS environment automatically when you enter the checkout, install direnv and add the hook for your shell.
+
+```bash
+sudo apt install direnv
+```
+
+For Bash, add this line to `~/.bashrc`.
+
+```bash
+eval "$(direnv hook bash)"
+```
+
+For Zsh, add this line to `~/.zshrc`.
+
+```zsh
+eval "$(direnv hook zsh)"
+```
+
+Open a new terminal, enter the checkout, review `.envrc`, then allow it to load the ROS setup and the workspace overlay when they are available.
+
+```bash
+direnv allow .
+```
+
+For manual setup, run these commands in each terminal from the checkout root after building.
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+```
+
+## Read more
+
+- Find the chapter for your task in the [LCTK book](book/src/README.md).
+- Adapt the target, detector settings, and sensor topics to your rig. [Configuration](book/src/user-guide/configuration.md)
+- Trace missing detections or a stalled run from inputs to the solver. [Troubleshooting](book/src/user-guide/troubleshooting.md)
+- Build the workspace, run focused checks, and exercise playback after a change. [Build System](book/src/developer-guide/build-system.md) · [Testing](book/src/developer-guide/testing.md)
