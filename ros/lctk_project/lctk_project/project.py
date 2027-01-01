@@ -42,6 +42,7 @@ _CALIBRATE_KEYS = {
     "solve_period_s",
     "min_observations",
     "final_after_idle_s",
+    "playback_rate",
 }
 
 
@@ -78,6 +79,8 @@ class CalibrateSettings:
     solve_period_s: float | None = None
     min_observations: int | None = None
     final_after_idle_s: float | None = None
+    # Recordings play at this speed; below 1 lets detectors on a slow host keep up.
+    playback_rate: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -274,7 +277,15 @@ def _parse_calibrate(
         final_after_idle_s=None
         if raw.get("final_after_idle_s") is None
         else _positive(raw["final_after_idle_s"], "calibrate.final_after_idle_s"),
+        playback_rate=_rate(raw.get("playback_rate", 1.0)),
     )
+
+
+def _rate(value) -> float:
+    rate = _positive(value, "calibrate.playback_rate")
+    if rate > 10:
+        raise ProjectError(f"calibrate.playback_rate must be at most 10, not {value!r}")
+    return rate
 
 
 def parse_project(raw: dict, directory: Path) -> Project:

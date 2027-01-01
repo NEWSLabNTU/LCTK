@@ -184,6 +184,8 @@ def run_recording(
     take: Path | None = None
     if resolved.kind == "bag":
         data = {"kind": "bag", "path": str(resolved.bag)}
+        if project.calibrate.playback_rate != 1.0:
+            data["rate"] = project.calibrate.playback_rate
     else:
         data = {"kind": "live"}
     manifest = session_manifest(
@@ -243,7 +245,11 @@ def run_recording(
     # still runs the node's shutdown solve when there is enough to solve.
     deadline = None
     if resolved.kind == "bag" and resolved.bag is not None:
-        deadline = started + _bag_duration_s(resolved.bag) + BAG_GRACE_S
+        deadline = (
+            started
+            + _bag_duration_s(resolved.bag) / project.calibrate.playback_rate
+            + BAG_GRACE_S
+        )
     try:
         while True:
             if deadline is not None and time.time() > deadline:

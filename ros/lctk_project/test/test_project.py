@@ -228,3 +228,12 @@ def test_detector_preset_by_name(tmp_path):
     missing = project.Sensor(name="top", type="lidar", detector="robin")
     with pytest.raises(project.ProjectError, match="presets: seyond, velodyne"):
         detector_preset(target, missing, tmp_path, share)
+
+
+def test_playback_rate_reaches_the_bag(tmp_path):
+    p = parse({**RIG, "calibrate": {"playback_rate": 0.5}}, tmp_path)
+    assert p.calibrate.playback_rate == 0.5
+    with pytest.raises(project.ProjectError, match="playback_rate"):
+        parse({**RIG, "calibrate": {"playback_rate": 0}}, tmp_path)
+    with pytest.raises(project.ProjectError, match="at most 10"):
+        parse({**RIG, "calibrate": {"playback_rate": 20}}, tmp_path)

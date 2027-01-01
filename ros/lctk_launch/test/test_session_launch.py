@@ -352,3 +352,16 @@ def test_the_player_is_given_no_qos_override(data_launch, tmp_path):
     assert [a for a in arguments if a.startswith("--play-arg=")] == [
         "--play-arg=--clock"
     ]
+
+
+def test_a_slower_rate_reaches_the_player(data_launch, tmp_path):
+    directory = _bag_session(tmp_path / "slow")
+    manifest = directory / "session.yaml"
+    manifest.write_text(
+        manifest.read_text().replace(
+            "data: { kind: bag, path: $(session-dir)/bag }",
+            "data: { kind: bag, path: $(session-dir)/bag, rate: 0.5 }",
+        )
+    )
+    arguments = _player_arguments(data_launch.generate_data_source(_Context(directory)))
+    assert "--play-arg=--rate=0.5" in arguments

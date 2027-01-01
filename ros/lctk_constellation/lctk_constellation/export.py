@@ -107,6 +107,8 @@ class Verdict:
 
 # A sensor whose residuals sit this many sigma above its noise fits badly.
 POOR_FIT_RMS = 3.0
+# A sensor missing more of its frames than this while tracking the board (#170).
+FRAME_LOSS_WARN = 0.2
 
 
 def verdict(
@@ -142,6 +144,12 @@ def verdict(
         for e in report.edges:
             if e.degenerate:
                 warnings.append(f"edge {e.a} - {e.b}: {'; '.join(e.degenerate)}")
+        for name, lost in sorted(report.frame_loss.items()):
+            if lost > FRAME_LOSS_WARN:
+                warnings.append(
+                    f"{name} skipped about {lost:.0%} of its frames while tracking the "
+                    "board (a slow host? play a recording slower: calibrate.playback_rate)"
+                )
         for name, rms in sorted(report.sensor_rms.items()):
             if rms > POOR_FIT_RMS:
                 warnings.append(
@@ -495,6 +503,12 @@ def report_markdown(
             lines += ["", "## Stability between the two halves of the session", ""]
             lines += [
                 f"- {n}: {st.rotation_deg[n]:.3f} deg, {st.translation_m[n] * 1000:.1f} mm"
+                + (
+                    f" (moved above {st.limit_rotation_deg[n]:.3f} deg or "
+                    f"{st.limit_translation_m[n] * 1000:.1f} mm)"
+                    if n in st.limit_rotation_deg
+                    else ""
+                )
                 for n in sorted(st.rotation_deg)
             ]
             if st.moved:
@@ -506,6 +520,12 @@ def report_markdown(
                 lines.append(f"- {st.note}")
             else:
                 lines.append("- no sensor moved")
+        if report.frame_loss:
+            lines += ["", "## Frames skipped while tracking the board", ""]
+            lines += [
+                f"- {n}: {v:.0%}" + (" (high)" if v > FRAME_LOSS_WARN else "")
+                for n, v in sorted(report.frame_loss.items())
+            ]
         if report.held_out_rms:
             lines += ["", "## Held-out residual RMS", ""]
             lines += [f"- {n}: {v:.2f}" for n, v in sorted(report.held_out_rms.items())]

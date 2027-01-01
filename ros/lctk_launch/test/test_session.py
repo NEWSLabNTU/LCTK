@@ -312,3 +312,36 @@ def test_verify_bag_topics_counts_a_republished_topic_as_available(tmp_path):
         verify_bag_topics(bag, ["/img"])
     # ...and with it, the session creates the topic rather than reading it.
     verify_bag_topics(bag, ["/img"], produced=["/img"])
+
+
+def _bag(tmp_path):
+    bag = tmp_path / "bag"
+    bag.mkdir()
+    (bag / "metadata.yaml").write_text("rosbag2_bagfile_information: {}\n")
+    return bag
+
+
+def test_a_bag_can_play_slower(tmp_path):
+    """#170: a recording has no real-time constraint; a slow host may play it slower."""
+    _bag(tmp_path)
+    source = parse_data(
+        {"kind": "bag", "path": "$(session-dir)/bag", "rate": 0.5}, tmp_path
+    )
+    assert source.rate == 0.5
+    assert (
+        parse_data({"kind": "bag", "path": "$(session-dir)/bag"}, tmp_path).rate == 1.0
+    )
+
+
+@pytest.mark.parametrize("rate", [0, -1, 11, "fast", True])
+def test_a_bad_rate_is_refused(tmp_path, rate):
+    _bag(tmp_path)
+    with pytest.raises(SessionError, match="data.rate"):
+        parse_data(
+            {"kind": "bag", "path": "$(session-dir)/bag", "rate": rate}, tmp_path
+        )
+
+
+def test_rate_is_for_bags_only(tmp_path):
+    with pytest.raises(SessionError, match="kind: bag only"):
+        parse_data({"kind": "live", "rate": 0.5}, tmp_path)

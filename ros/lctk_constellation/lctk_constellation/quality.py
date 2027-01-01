@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -51,6 +52,10 @@ class Stability:
     translation_m: dict[str, float]
     moved: list[str]
     note: str = ""
+    # The difference each sensor had to exceed to count as moved: the fixed limit, or
+    # three sigma of the two halves' combined uncertainty when that is larger (#170).
+    limit_rotation_deg: dict[str, float] = field(default_factory=dict)
+    limit_translation_m: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -61,6 +66,8 @@ class Report:
     worst_sensor: str | None
     held_out_rms: dict[str, float] = field(default_factory=dict)
     stability: Stability | None = None
+    # Per sensor, the share of frames missing while it tracked the board (#170).
+    frame_loss: dict[str, float] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return {
@@ -77,6 +84,7 @@ class Report:
             "worst_sensor": self.worst_sensor,
             "held_out_rms": self.held_out_rms,
             "stability": None if self.stability is None else self.stability.__dict__,
+            "frame_loss": self.frame_loss,
         }
 
 
@@ -226,6 +234,9 @@ def _fundamental_cycles(edges: dict) -> list[LoopQuality]:
     return loops
 
 
+STABILITY_SIGMAS = 3.0
+
+
 def stability(
     sensors, observations, opts, rotation_deg: float = 0.5, translation_m: float = 0.03
 ) -> Stability:
@@ -249,13 +260,32 @@ def stability(
             {}, {}, [], f"not checked: a half could not be solved on its own ({exc})"
         )
     rot, trans, moved = {}, {}, []
+    limit_rot, limit_trans = {}, {}
     for name in sorted(set(first.poses) & set(second.poses)):
         if name == first.reference:
             continue
         a, b = first.poses[name], second.poses[name]
         rot[name] = geometry.rotation_angle_deg(a, b)
         trans[name] = float(np.linalg.norm(a[:3, 3] - b[:3, 3]))
-        if rot[name] > rotation_deg or trans[name] > translation_m:
+        # Two halves of a thin session (frames lost on a loaded host, say) disagree
+        # more without anything having moved; a move must also exceed their noise.
+        limit_rot[name] = max(
+            rotation_deg,
+            STABILITY_SIGMAS
+            * math.hypot(
+                first.sigma_rotation_deg.get(name, 0.0),
+                second.sigma_rotation_deg.get(name, 0.0),
+            ),
+        )
+        limit_trans[name] = max(
+            translation_m,
+            STABILITY_SIGMAS
+            * math.hypot(
+                first.sigma_translation_m.get(name, 0.0),
+                second.sigma_translation_m.get(name, 0.0),
+            ),
+        )
+        if rot[name] > limit_rot[name] or trans[name] > limit_trans[name]:
             moved.append(name)
     note = ""
     if moved and len(moved) == len(rot) and len(rot) > 1:
@@ -264,7 +294,36 @@ def stability(
             "reference itself is the likelier one to have moved"
         )
         moved = [first.reference]
-    return Stability(rot, trans, moved, note)
+    return Stability(rot, trans, moved, note, limit_rot, limit_trans)
+
+
+def frame_loss(observations, gap_s: float = 1.0) -> dict[str, float]:
+    """Per sensor, the share of frames missing while it was tracking the board.
+
+    A sensor observing the board produces one observation per frame. Within a
+    stretch of observations no more than ``gap_s`` apart (the board in view), the
+    sensor's own period -- a low percentile of its intervals -- says how many frames
+    there should have been; the rest were skipped, typically by a detector that fell
+    behind on a loaded host. Stretches where the board left the view do not count.
+    """
+    by_sensor: dict[str, list[float]] = {}
+    for o in observations:
+        by_sensor.setdefault(o.sensor, []).append(float(o.stamp))
+    out = {}
+    for name, stamps in by_sensor.items():
+        t = np.unique(np.asarray(stamps))
+        if len(t) < 10:
+            continue
+        gaps = np.diff(t)
+        tracked = gaps[gaps <= gap_s]
+        if len(tracked) < 5:
+            continue
+        period = float(np.percentile(tracked, 10))
+        if period <= 0:
+            continue
+        expected = float(np.sum(np.maximum(1.0, np.round(tracked / period))))
+        out[name] = max(0.0, 1.0 - len(tracked) / expected)
+    return out
 
 
 def score(solution: dict, truth: dict) -> dict[str, dict[str, float]]:

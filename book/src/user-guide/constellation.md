@@ -90,7 +90,12 @@ constellation:
 
 The verdict is one of `usable`, `usable with warnings` or `not usable`, with its
 reasons. It is `not usable` when a sensor has no usable observations or moved between
-the two halves of the session. Degenerate edges, weakly observed clock offsets, a
+the two halves of the session. A move counts when the two halves differ by more than
+0.5 deg or 30 mm and also by more than three sigma of their combined uncertainty, so
+halves thinned by lost frames do not read as a move. A sensor that skipped more than
+20% of its frames while tracking the board is a warning: its detector fell behind,
+usually on a loaded host. For a recording, play it slower (`data.rate` in a session,
+`calibrate.playback_rate` in a project). Degenerate edges, weakly observed clock offsets, a
 sensor that fits much worse than its noise, a skipped stability check and a
 provisional result are warnings.
 

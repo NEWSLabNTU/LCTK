@@ -471,3 +471,50 @@ def test_a_new_run_moves_the_previous_result_aside(solved, tmp_path):
     )
     again = export.archive_previous(tmp_path)
     assert again != moved and (again / "solution.json").is_file()
+
+
+def _stamped(template, sensor: str, stamps) -> list:
+    return [
+        dataclasses.replace(template, sensor=sensor, stamp=float(t)) for t in stamps
+    ]
+
+
+def test_frame_loss_counts_frames_missing_while_tracking(solved):
+    """#170: a detector that falls behind skips frames; the gaps say how many."""
+    _, obs, _, _ = solved
+    full = np.arange(0.0, 10.0, 0.1)
+    # Every other frame lost between 2 s and 6 s, and the board out of view 6-8 s.
+    lossy = [
+        t
+        for t in full
+        if not (2.0 <= t < 6.0 and round(t * 10) % 2) and not 6.0 <= t < 8.0
+    ]
+    loss = quality.frame_loss(
+        _stamped(obs[0], "a", full) + _stamped(obs[0], "b", lossy)
+    )
+    assert loss["a"] < 0.02
+    assert 0.2 < loss["b"] < 0.35  # about 20 of 80 tracked frames
+
+
+def test_the_simulated_session_loses_no_frames(solved):
+    _, obs, _, _ = solved
+    assert all(v < 0.2 for v in quality.frame_loss(obs).values())
+
+
+def test_a_noisy_half_raises_the_bar_for_moved(solved):
+    """#170: halves thinned by lost data disagree more without anything moving."""
+    sensors, obs, _, _ = solved
+    st = quality.stability(sensors, obs, SolveOptions(reference="top_lidar"))
+    assert st.moved == []
+    for name in st.rotation_deg:
+        assert st.limit_rotation_deg[name] >= 0.5
+        assert st.limit_translation_m[name] >= 0.03
+
+
+def test_heavy_frame_loss_is_a_warning(solved):
+    sensors, _, _, solution = solved
+    rep = quality.report(solution)
+    rep.frame_loss = {"top_lidar": 0.45}
+    v = export.verdict(solution, rep, sensors, _run(True))
+    assert any("skipped about 45%" in r for r in v.reasons)
+    assert v.level != "not usable"

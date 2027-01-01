@@ -113,7 +113,7 @@ def resolve_config_path(path: str, session_dir: Path | None = None) -> str:
 
 DATA_KINDS = ("pcap_avi", "bag", "live")
 
-_DATA_KEYS = {"kind", "dir", "path", "lidar", "camera", "republish"}
+_DATA_KEYS = {"kind", "dir", "path", "lidar", "camera", "republish", "rate"}
 _REPUBLISH_KEYS = {"from", "to"}
 _LIDAR_KEYS = {"model", "rpm"}
 _CAMERA_KEYS = {"info_url"}
@@ -131,6 +131,9 @@ class DataSource:
     camera_info_url: str | None = None
     # (compressed source, raw output) pairs bridged by image_transport.
     republish: tuple[tuple[str, str], ...] = ()
+    # Bag playback speed. Below 1 gives detectors on a slow host time to keep up;
+    # a recording has no real-time constraint (#170).
+    rate: float = 1.0
 
 
 def derived_lidar_topics(device: str) -> dict[str, str]:
@@ -265,6 +268,8 @@ def parse_data(raw: object, session_dir: Path) -> DataSource:
         "republish": _parse_republish(raw.get("republish")),
     }
 
+    if "rate" in raw and kind != "bag":
+        raise SessionError("data.rate applies to kind: bag only")
     if kind == "live":
         return DataSource(kind=kind, **common)
 
@@ -286,7 +291,14 @@ def parse_data(raw: object, session_dir: Path) -> DataSource:
         raise SessionError(f"data.path does not exist: {bag}")
     if not (bag / "metadata.yaml").is_file():
         raise SessionError(f"{bag} has no metadata.yaml; is it a rosbag2 directory?")
-    return DataSource(kind=kind, path=bag, **common)
+    rate = raw.get("rate", 1.0)
+    if (
+        isinstance(rate, bool)
+        or not isinstance(rate, (int, float))
+        or not 0 < rate <= 10
+    ):
+        raise SessionError(f"data.rate must be a number in (0, 10], not {rate!r}")
+    return DataSource(kind=kind, path=bag, rate=float(rate), **common)
 
 
 def bag_topics(bag: Path) -> list[str]:

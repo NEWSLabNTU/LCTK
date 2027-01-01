@@ -122,6 +122,11 @@ def generate_data_source(context, *args, **kwargs) -> list:
                     # subscribers are the side that adapts, per topic, from
                     # `lctk_launch.transport`.
                     "--play-arg=--clock",
+                    *(
+                        [f"--play-arg=--rate={source.rate}"]
+                        if source.rate != 1.0
+                        else []
+                    ),
                 ],
                 output="screen",
             ),

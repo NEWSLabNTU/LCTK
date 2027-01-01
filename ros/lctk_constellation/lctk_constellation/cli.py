@@ -111,6 +111,7 @@ def _solve(args) -> int:
     )
     solution = solve(sensors, obs, opts)
     rep = quality.report(solution)
+    rep.frame_loss = quality.frame_loss(obs)
     if args.held_out:
         rep.held_out_rms = quality.held_out(sensors, obs, opts, args.held_out)
     if args.stability:

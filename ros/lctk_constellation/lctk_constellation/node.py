@@ -445,6 +445,7 @@ class ConstellationSolver(Node):
             )
             solution = solve(sensors, snapshot, opts)
             rep = quality.report(solution)
+            rep.frame_loss = quality.frame_loss(snapshot)
             if final:
                 # Once, at the end: two more solves are too slow for the periodic loop.
                 try:
