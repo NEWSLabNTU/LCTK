@@ -29,7 +29,8 @@ echo "Installing colcon-cargo-ros2 ${COLCON_CARGO_ROS2_VERSION}..."
 pip3 install --user --upgrade "colcon-cargo-ros2${COLCON_CARGO_ROS2_VERSION}"
 
 echo "Installing play_launch..."
-pip3 install --user 'play_launch>=0.5.0'
+# 0.15.0 is the first release to honor conditions on Python launch includes.
+pip3 install --user 'play_launch>=0.15.0'
 
 # Remove pip-installed empy if present (can conflict with system package)
 echo "Removing pip-installed empy if present..."

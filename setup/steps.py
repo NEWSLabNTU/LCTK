@@ -249,16 +249,22 @@ STEPS = [
     ),
     Step(
         id="colcon-rust",
-        title="colcon-cargo-ros2",
+        title="colcon-cargo-ros2 and play_launch",
         group="Rust",
         script="install-colcon-rust.sh",
         verify=(
             'python3 -c "import colcon_cargo_ros2" && '
             'python3 -c "import sys;from importlib.metadata import version;'
             "v=[int(x) for x in version('colcon-cargo-ros2').split('.')[:3]];"
-            'sys.exit(0 if v>=[0,5,6] else 1)"'
+            'sys.exit(0 if v>=[0,5,6] else 1)" && '
+            'python3 -c "from importlib.metadata import version;'
+            "from packaging.version import Version;"
+            "raise SystemExit(Version(version('play_launch')) < Version('0.15.0'))\""
         ),
-        why="builds the Rust ROS 2 packages; >=0.5.6 required by this workspace",
+        why=(
+            "builds the Rust ROS 2 packages (colcon-cargo-ros2 >=0.5.6) "
+            "and runs sessions (play_launch >=0.15.0)"
+        ),
         needs=["ros2", "rust"],
         sudo=False,
         size_mb=10,
