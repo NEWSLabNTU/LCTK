@@ -29,13 +29,13 @@ The [Architecture chapter](book/src/developer-guide/architecture.md) traces conf
 
 ## Installation
 
-The [source installation guide](book/src/user-guide/installation.md) describes setup steps and recovery. Run `./setup.sh --status` to inspect the environment or `./setup.sh --only ros2` to run the ROS setup step and its dependencies. For the separate distribution entry point, see [Installing with pip](book/src/user-guide/install-pip.md), including its release availability note.
+The [installation guide](book/src/user-guide/installation.md) covers the source build and using an LCTK wheel with pip. In a source checkout, run `./setup.sh --status` to inspect the environment or `./setup.sh --only ros2` to install ROS and its prerequisites.
 
 ## Usage
 
 ### Using Sample Data
 
-`just demo` runs playback and calibration together. For playback alone, use `just sample-data`. The [headless walkthrough](book/src/user-guide/quickstart.md) gives the direct ROS launch command with RViz disabled.
+`just demo` runs playback and calibration together. Use `just sample-data` for playback alone or `just rviz_enabled=false demo` to run calibration without RViz. See [Quick Start](book/src/user-guide/quickstart.md) for the full walkthrough.
 
 ### Configuration Variables
 

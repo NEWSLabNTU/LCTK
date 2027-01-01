@@ -10,3 +10,7 @@ command = "mdbook-mermaid"
 
 [output.html]
 additional-js = ["js/mermaid.min.js", "js/mermaid-init.js"]
+
+[output.html.redirect]
+"/user-guide/install-pip.html" = "installation.html#install-with-pip"
+"/user-guide/lidar-camera-workshop.html" = "lidar-camera.html#record-and-calibrate-a-bag"

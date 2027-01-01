@@ -230,7 +230,7 @@ just
     (`conflux_cpp` builds `libconflux_ffi.so`, `conflux_py` wraps it via ctypes)
 - **`setup/`**: Development environment setup scripts; `setup/dist/` builds and checks the
   release payload
-- **`dist/lctk/`**: The pip front end (`pip install lctk`): pure Python, no ROS imports; see
+- **`dist/lctk/`**: The pip front end: pure Python, no ROS imports; see
   Distribution below
 - **`book/`**: Documentation (mdbook with mermaid diagrams)
 - **`docs/`**: Engineering docs — `design/specs/` (design docs), `adr/` (architecture
@@ -367,15 +367,14 @@ actually wired in.
 
 ## Distribution
 
-`pip install lctk` installs `dist/lctk/`, a pure-Python front end. It downloads the
+The wheel built from `dist/lctk/` installs a pure-Python front end. It downloads the
 **payload** for this host's ROS distro and CPU -- a relocatable `colcon build
 --merge-install` of the workspace, `lctk-<version>-<distro>-<arch>.tar.xz` -- from the
 GitHub release named in the wheel's `manifest.json`, checks size, sha256 and the payload's
 own `payload.json`, and unpacks it into `$LCTK_HOME/<version>/<distro>-<arch>`. It answers
 `install`, `version` and `exec` itself and runs every other command as the payload's
 `lib/lctk_project/lctk` with the payload on `AMENT_PREFIX_PATH`, `LD_LIBRARY_PATH`,
-`PYTHONPATH` and `PATH`. Guide: `book/src/user-guide/install-pip.md`; design: the
-Distribution section of `docs/design/specs/2026-12-30-lctk-projects-design.md`.
+`PYTHONPATH` and `PATH`. See [Install with pip](book/src/user-guide/installation.md#install-with-pip) and the Distribution section of `docs/design/specs/2026-12-30-lctk-projects-design.md`.
 
 - **One version.** `__version__` in `dist/lctk/src/lctk/__init__.py` is the front end's and
   the payload's version; `build-payload.sh` reads it and the front end refuses a payload

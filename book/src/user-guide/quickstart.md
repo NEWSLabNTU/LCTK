@@ -1,6 +1,6 @@
 # Quick Start
 
-First complete [Installation](./installation.md). This quick start runs LCTK against the included sample recording.
+First [build LCTK from source](./installation.md#build-from-source). This quick start uses the repository's sample recording and `just` recipes.
 
 From the repository root, validate and run the sample session:
 

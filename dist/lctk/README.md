@@ -1,14 +1,8 @@
 # lctk
 
-The pip front end of [LCTK](https://github.com/NEWSLabNTU/LCTK), the LiDAR and Camera
-Toolkit for ROS 2.
+This is the pip front end of [LCTK](https://github.com/NEWSLabNTU/LCTK), the LiDAR and Camera Toolkit for ROS 2.
 
-```bash
-source /opt/ros/humble/setup.bash
-pip install lctk
-lctk install        # optional: the first command fetches the payload anyway
-lctk version
-```
+Install the LCTK wheel from this repository's release artifacts or build one locally. The name `lctk` on [PyPI](https://pypi.org/project/lctk/) belongs to a different project. See the [installation guide](https://github.com/NEWSLabNTU/LCTK/blob/main/book/src/user-guide/installation.md#install-with-pip) for commands and payload availability.
 
 This package is pure Python and carries no ROS code. On first use it downloads the
 LCTK payload built for this host's ROS distro and CPU from the GitHub release,
@@ -25,5 +19,3 @@ command other than `install`, `version` and `exec` is the payload's own `lctk`.
 
 Offline: download `lctk-<version>-<distro>-<arch>.tar.xz` from the release and run
 `lctk install --from <archive>`.
-
-Guide: https://github.com/NEWSLabNTU/LCTK/blob/main/book/src/user-guide/install-pip.md
