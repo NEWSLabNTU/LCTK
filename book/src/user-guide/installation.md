@@ -1,5 +1,7 @@
 # Installation
 
+Choose the source setup to develop LCTK or run the bundled demo. The wheel option runs without a checkout when a matching release payload is available.
+
 Use Ubuntu 22.04 LTS with ROS 2 Humble for the supported source setup.
 
 - [Build from source](#build-from-source) to develop LCTK or follow workflows that use the repository's `just` recipes, including the sample demo.

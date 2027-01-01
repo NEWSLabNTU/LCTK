@@ -1,5 +1,7 @@
 # Multi-LiDAR Calibration
 
+The output relates the two LiDAR coordinate frames, making it possible to express their measurements in a common frame. Inspect the detections and result before using it on a rig.
+
 LCTK estimates the transform between two LiDAR frames by observing the same
 Calibration Target from both sensors at synchronized times.
 

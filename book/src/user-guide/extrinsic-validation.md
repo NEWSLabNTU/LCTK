@@ -1,5 +1,7 @@
 # Extrinsic Validation
 
+Reprojection error is the distance in pixels between an observed image corner and where the candidate transform projects its corresponding target corner. It is useful evidence, not an absolute measurement of extrinsic accuracy.
+
 Extrinsic validation checks a saved LiDAR-camera candidate against independently
 captured observations. It projects the observed Calibration Target from LiDAR
 coordinates through the saved transform into the camera image, then reports

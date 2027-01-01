@@ -1,5 +1,7 @@
 # Configuration
 
+Start with the physical target and sensor topics, then choose detector settings for each sensor. A Target Definition describes the physical geometry and marker layout; Detector Tuning controls how a sensor finds that target.
+
 Calibration settings are written in YAML. A [session](./sessions.md) adds a data
 source and keeps run-specific files with it. If the data is already being published,
 `calibrate.launch.py` also accepts a plain calibration YAML without a `data:` section.

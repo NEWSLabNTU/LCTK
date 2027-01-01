@@ -1,5 +1,7 @@
 # Field Validation Runbook
 
+Validation uses observations separate from those used to solve. Keep the sensor mounting and camera settings unchanged, then check both the reported evidence and alignment on the real rig.
+
 Use this checklist for a real rig. A successful numerical solve is not, by itself,
 proof that the transform is correct.
 

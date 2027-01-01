@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Follow the data path in order: input topics, sensor detections, synchronized observations, then the solver and its output. This helps locate the first stage that is not producing the expected result.
+
 Start by validating the session and checking the actual topics in the running graph.
 Names depend on the devices and marker names in your manifest.
 
@@ -11,7 +13,7 @@ ros2 topic list
 ros2 node list
 ```
 
-Replace the sample session name with your own session name or path.
+Replace the sample session name with your own session name or path. Start with the first missing stage: check the source topic before its detector, and check both detectors before investigating synchronization or the solver. Use the sections below for the symptom you observe.
 
 ## The session will not start
 

@@ -1,5 +1,7 @@
 # Exporting to Autoware
 
+A calibration result is expressed in sensor frames; an Autoware sensor kit uses its own frame conventions. The exporter handles that conversion and lets you preview the proposed change.
+
 Use `lctk_autoware_export` to add a reviewed LiDAR-camera calibration to an existing
 Autoware `sensor_kit_calibration.yaml`. The tool updates one camera entry; it does not
 choose or install an Autoware workspace for you.

@@ -1,5 +1,7 @@
 # LiDAR-Camera Calibration
 
+A transform relates the sensor coordinate frames so LiDAR points can be projected onto the image. Camera intrinsics describe the camera itself; the extrinsic transform describes the relationship between sensors.
+
 LCTK estimates the transform between a LiDAR frame and a camera frame by observing the same Calibration Target in both sensors. Use [Quick Start](./quickstart.md) for the included sample, or [Record and calibrate a bag](#record-and-calibrate-a-bag) for a complete example with your own rig. Run the `just` commands in this guide from the root of a [source checkout](./installation.md#build-from-source).
 
 ## Before you run
@@ -23,7 +25,12 @@ For a live rig, start the sensors first. For a bag or pcap/AVI recording, the se
 just solver_mode=assisted enable_judge=false run /path/to/session
 ```
 
-The launch status page is at <http://localhost:8000> and assisted review is at <http://localhost:8080>. With a live rig, move the target through distinct positions and tilts while watching the review page. Pause at each placement so the system can capture synchronized observations when the target is still. Remove Captures with blurred or occluded evidence and use the Quality Verdict to assess how strongly the collected geometry constrains the estimate. Validate alignment independently before deploying the transform.
+The launch status page is at <http://localhost:8000>; open assisted review at <http://localhost:8080>. With a live rig:
+
+1. Move the target through different positions and tilts within both sensors' view.
+2. Pause at each placement so the system can capture synchronized observations while the target is still.
+3. Review the retained Captures and remove those with blurred or occluded evidence.
+4. Read the Quality Verdict to assess how strongly the collected geometry constrains the estimate. Validate alignment independently before deploying the transform.
 
 If you prefer to choose each Capture yourself, use manual mode and the interactive controller.
 
