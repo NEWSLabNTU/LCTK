@@ -19,6 +19,13 @@ flowchart BT
     Centre -->|"+X"| Left
     Centre -->|"−X"| Right
     Centre -.->|"+Z"| Normal
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Centre calibration
+    class Top,Bottom,Left,Right lidar
+    class Normal output
 ```
 
 Here `R = plate side / √2`. The published target pose has the plate centre as its translation and the sensor-facing normal along its local Z axis. The estimator constructs local X as local Y crossed with local Z. Use the target-local frame when comparing published poses and the signed sensor-facing normal when reasoning about orientation.
@@ -29,15 +36,35 @@ The fiducial paper uses edge-aligned coordinates. Its positive U direction is `(
 
 ```mermaid
 flowchart TD
-    Cloud["Point cloud"] --> Box["bbox: crop and fit plane and square"]
-    Cloud --> Free["bbox_free: select foreground and fit candidate planes and squares"]
-    Box --> Evidence["Square and plane observation with selected points"]
+    Cloud["Point cloud"]
+    subgraph Selection["Candidate selection"]
+        Box["bbox: crop and fit plane and square"]
+        Free["bbox_free: select foreground and fit candidate planes and squares"]
+        Evidence["Square and plane observation with selected points"]
+    end
+    subgraph Estimation["Pose estimation"]
+        Estimator["TargetPoseEstimator"]
+        Solid["Solid: mounting-up orientation and edge refinement"]
+        Holes["Perforated: four cutout ICP hypotheses"]
+    end
+    Cloud --> Box
+    Cloud --> Free
+    Box --> Evidence
     Free --> Evidence
-    Evidence --> Estimator["TargetPoseEstimator"]
-    Estimator --> Solid["Solid: mounting-up orientation and edge refinement"]
-    Estimator --> Holes["Perforated: four cutout ICP hypotheses"]
+    Evidence --> Estimator
+    Estimator --> Solid
+    Estimator --> Holes
     Solid --> Result["Target pose or rejection with diagnostics"]
     Holes --> Result
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Cloud,Box,Free,Evidence lidar
+    class Estimator,Solid,Holes calibration
+    class Result output
+    style Selection fill:none,stroke:#86928d
+    style Estimation fill:none,stroke:#a18f7e
 ```
 
 In `bbox` mode the node crops using the configured box and fits the plane with RANSAC or PCA according to `skip_ransac`. In `bbox_free` mode, `board-cluster-detector` selects candidate square and plane evidence using foreground extraction and geometric checks. Both paths supply a square, plane, and selected evidence points to `TargetPoseEstimator`. The selector supplies the initial evidence. The estimator applies the Target Definition's orientation reference and produces the final pose. [Candidate selection](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lidar_board_detector/src/main.rs#L1350) · [Estimator dispatch](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/rust/calibration-target-detector/src/lib.rs#L91)

@@ -1,5 +1,7 @@
 # Constellation: Joint Multi-Sensor Calibration
 
+Use this path when you want one consistent solution for a rig rather than a separate result for each sensor pair. Review the final report before using the resulting transforms.
+
 Constellation calibrates every sensor in a session at once. Pairwise solvers produce one
 extrinsic per LiDAR-camera or LiDAR-LiDAR pair. Constellation instead puts all of them in one
 least-squares graph and solves for:
@@ -14,6 +16,40 @@ at the same time are still calibrated through the sensors they each share a view
 
 Design: `docs/design/specs/2026-12-26-multi-sensor-joint-calibration-design.md`.
 Tracking: GitHub issues labelled `T-constellation`.
+
+## From sensor observations to a joint solve
+
+Constellation builds timestamped tracks for each sensor and Calibration Target. It can interpolate measurements within a track to compare sensors at shared sample times while estimating their relative clock offsets. The joint solve uses the full set of samples to estimate sensor poses, clock offsets, and the target pose at each sample.
+
+```mermaid
+flowchart TB
+    subgraph Inputs["Sensor observations"]
+        Lidar["LiDAR BoardObservation streams"]
+        Camera["Camera corners and CameraInfo"]
+    end
+    subgraph Joint["Joint solve"]
+        Tracks["Build sensor and target tracks"] --> Samples["Build samples where tracks overlap"]
+        Samples --> Solve["Fit sensor poses, clock offsets and target poses"]
+    end
+    Lidar --> Tracks
+    Camera --> Tracks
+    Solve --> TF["Rig TF tree and transform files"]
+    Solve --> Quality["Quality and uncertainty report"]
+    Lidar --> Archive["observations.jsonl for offline solving"]
+    Camera --> Archive
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Lidar lidar
+    class Camera camera
+    class Tracks,Samples,Solve calibration
+    class TF,Quality,Archive output
+    style Inputs fill:none,stroke:#8593a5
+    style Joint fill:none,stroke:#a18f7e
+```
+
+The samples share sensor pose and clock parameters, which lets an overlapping sensor link other sensors even when they never observe the target together. [Clock offsets and timestamps](#clock-offsets-and-timestamps) · [Outputs](#outputs)
 
 ## Running it
 

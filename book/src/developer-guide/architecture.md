@@ -4,33 +4,61 @@ LCTK calibrates sensor frames from observations of a shared Calibration Target. 
 
 ## Main data flow
 
+The pairwise LiDAR-camera pipeline starts with ROS 2 sensor topics from bag playback or live sensor publishers. The LiDAR and camera detectors feed the solver, and the solved transform feeds the visual overlay.
+
 ```mermaid
-flowchart LR
-    Project["Project (lctk.yaml)"] -->|"Generated manifest per recording"| Session["Session manifest"]
-    Hand["Hand-authored YAML"] --> Session
-    Session --> Data["Data source and image bridges"]
-    Session --> Plan["Validate configuration and build Node Plan"]
-    Plan -.->|"Launch and wire nodes"| Camera["ArUco locator"]
-    Plan -.->|"Launch and wire nodes"| Lidar["LiDAR target detector"]
-    Data -->|"Images and CameraInfo"| Camera
-    Data -->|"Point clouds"| Lidar
-    Camera -->|"Observed corners"| Pair["Pairwise Detection Pair Source"]
-    Lidar -->|"Target poses"| Pair
-    Pair --> LC["LiDAR-camera solver"]
-    Pair --> LL["LiDAR-LiDAR solver"]
-    Camera -->|"Corners and CameraInfo"| Joint["Constellation joint solver"]
-    Lidar -->|"Board observations"| Joint
-    LC -->|"Pairwise transform"| Overlay["Pairwise overlay"]
-    Data -->|"Raw images and point clouds"| Overlay
-    LC -->|"Manual or assisted"| Review["Detection Buffer and review"]
-    Review --> Archive["Detection Archive"]
-    Archive --> Export["Autoware exporter"]
-    LL --> PairOut["Pairwise transforms"]
-    LC --> PairOut
-    Joint --> JointOut["Joint solution and TF tree"]
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 34, "padding": 9, "subGraphTitleMargin": {"bottom": 12}}}}%%
+flowchart TB
+    Bag["ROS bag"] --> Player["lctk_bag_play"]
+    Player --> Topics["ROS 2 sensor topics"]
+    Live["Live sensor publishers"] --> Topics
+
+    subgraph Lidar["LiDAR processing"]
+        Cloud["PointCloud2"] --> Board["lidar_board_detector"]
+        Board -.-> Debug["Detector diagnostics<br/>debug/plane_marker<br/>debug/final_board_pose"]
+    end
+
+    subgraph Camera["Camera processing"]
+        Image["Raw or compressed image"] --> Aruco["aruco_locator"]
+        Info["CameraInfo"] --> Aruco
+    end
+
+    subgraph Calibration["Calibration and visualization"]
+        Solver["lidar_to_camera_solver"] -->|extrinsic_transform| Overlay["pointcloud_image_overlay"]
+        Overlay -->|"/calibration/pointcloud_overlay"| RViz["RViz image display"]
+    end
+
+    Topics --> Cloud
+    Topics --> Image
+    Topics --> Info
+
+    Board -->|calibration_board_detections| Solver
+    Aruco -->|aruco_detections| Solver
+    Info --> Solver
+    Cloud --> Overlay
+    Image -->|"Raw image"| Overlay
+    Info --> Overlay
+    Board -.->|plane_inliers| Overlay
+
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef diagnostic fill:#4b5058,stroke:#747c88,color:#fff
+
+    class Cloud,Board lidar
+    class Image,Info,Aruco camera
+    class Solver,Overlay,RViz calibration
+    class Debug diagnostic
+    style Lidar fill:none,stroke:#86928d
+    style Camera fill:none,stroke:#8593a5
+    style Calibration fill:none,stroke:#a18f7e
 ```
 
-The diagram shows alternative solver paths. A pairwise run starts the solvers for its configured sensor pairs. A Constellation run starts one joint solver in their place and publishes its own TF tree. The pairwise overlay reads the solver's extrinsic topic and the original sensor streams, with plane inliers available for highlighting. It projects points onto raw camera images. See the [Node Plan builder](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/lctk_launch/node_plan.py#L132) and [Constellation guide](../user-guide/constellation.md).
+The topic names depend on the session. The solver synchronizes the two detection streams through `lctk_sync` and uses `CameraInfo` to recover the Camera-Frame Board Pose from the observed corners. With the overlay enabled, the viewer projects the original point cloud onto the raw camera image using the solved transform and camera intrinsics. It can highlight available plane inliers. The dashed arrows show optional evidence and diagnostic outputs. [Demo topics and RViz setup](../user-guide/quickstart.md) · [Detector diagnostics](./target-detection.md#background-and-diagnostics)
+
+A session manifest selects the input and supplies the configuration for the Node Plan. For a bag, `lctk_bag_play` replays the recorded topics. For live inputs or externally managed playback, the graph subscribes to existing publishers. The session can start an image bridge to provide a raw topic for the overlay when only compressed images are available. The bundled PCAP/AVI demo supplies the same types of sensor topics through its playback drivers. An `lctk.yaml` project generates a session manifest for each recording. [Session launch flow](../user-guide/sessions.md#run-playback-and-calibration-separately) · [Project run flow](../user-guide/projects.md#runs)
+
+The Node Plan selects the solver path. A pairwise run starts the solvers for its configured pairs. The LiDAR-to-LiDAR solver synchronizes two LiDAR target-pose streams. A LiDAR-camera solver in manual or assisted mode also supports capture review and Detection Archive export. A Constellation run takes the detector streams and camera intrinsics into one joint solver, which estimates sensor poses and clock offsets and publishes its own TF tree. [Node Plan builder](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/lctk_launch/node_plan.py#L132) · [Joint solve flow](../user-guide/constellation.md#from-sensor-observations-to-a-joint-solve)
 
 ## Package responsibilities
 
@@ -51,7 +79,7 @@ The data-source and calibration launch files can be used separately. The data-so
 
 Continuous LiDAR-camera mode solves from the latest Detection Pair. Manual and assisted modes retain Captures in a Detection Buffer. Each accepted change to the buffer derives a Solved Estimate and Quality Verdict for that revision when sufficient observations remain. Publication uses the current estimate or an Adjusted Transform anchored to it. An estimate from a previous buffer revision is ineligible for publication.
 
-The assisted review server presents a coherent snapshot of the buffer, its quality, and the available image and point-cloud evidence. Evidence can be missing while a Capture is valid. A Detection Archive preserves the observations, solved state, and projection provenance needed for review or export. The pairwise Autoware CLI uses the saved solve in LiDAR-to-optical coordinates and owns the conversions to the sensor-kit frame. See [Assisted Capture](../user-guide/assisted-capture.md) and [Exporting to Autoware](../user-guide/autoware-export.md). For the buffer and review contracts, see [ADR 0002](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/docs/adr/0002-detection-buffer.md) and [ADR 0008](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/docs/adr/0008-revisioned-assisted-review-session.md).
+The assisted review server presents a coherent snapshot of the buffer, its quality, and the available image and point-cloud evidence. Evidence can be missing while a Capture is valid. A Detection Archive preserves the observations, solved state, and projection provenance needed for review or export. The pairwise Autoware CLI uses the saved solve in LiDAR-to-optical coordinates and owns the conversions to the sensor-kit frame. See the [capture and review flow](../user-guide/assisted-capture.md#capture-and-review) and [Exporting to Autoware](../user-guide/autoware-export.md). For the buffer and review contracts, see [ADR 0002](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/docs/adr/0002-detection-buffer.md) and [ADR 0008](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/docs/adr/0008-revisioned-assisted-review-session.md).
 
 ## Rust and ROS 2 workspace boundary
 

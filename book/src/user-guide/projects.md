@@ -1,5 +1,7 @@
 # Projects: Calibrating from Your Own Directory
 
+Use a project to describe a rig and its recordings once, check the resolved inputs, and run a joint calibration. For direct control of one ROS launch or a pairwise solver, use a [session](./sessions.md).
+
 A **project** is a directory of your own, anywhere, that describes one rig. You write one
 file, `lctk.yaml`; the `lctk` command does the rest. Nothing in it depends on where LCTK is
 installed or checked out.
@@ -117,6 +119,39 @@ replaced recording shows up as a diff. It never records runs.
 `--project <dir>` names one explicitly.
 
 ## Runs
+
+`lctk plan` discovers topics and checks the inputs without starting calibration. Read its gaps before running. A topic match or missing dependency may need your attention. `lctk run` repeats the resolution and, when a new run is needed, generates a session manifest for each selected recording. If a raw-file pipeline needs preprocessing, it first records the published topics into a cached bag and resolves that recording again. Planning reports needed preprocessing without starting it.
+
+```mermaid
+flowchart TB
+    subgraph Inputs["Project inputs"]
+        Project["lctk.yaml and host settings"]
+        Bag["ROS bag or live topics"]
+        Raw["Raw-file pipeline"] -->|"Preprocess on run if needed"| Cache["Cached ROS bag"]
+    end
+    subgraph Planning["Resolve and plan"]
+        Resolve["Resolve recordings, topics and frames"] --> Lock["lctk.lock"]
+        Resolve -->|"New run"| Sessions["Generate a session per recording"]
+    end
+    Project --> Resolve
+    Bag --> Resolve
+    Cache --> Resolve
+    Sessions --> SessionRun["Run and solve each session"]
+    SessionRun -->|One recording| Results["Report and rig transforms in runs/latest/"]
+    SessionRun -->|Several recordings| Joint["Combine observations and solve"]
+    Joint --> Results
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Project,Bag,Raw,Cache camera
+    class Resolve,Sessions,SessionRun,Joint calibration
+    class Lock,Results output
+    style Inputs fill:none,stroke:#8593a5
+    style Planning fill:none,stroke:#a18f7e
+```
+
+The lock records each resolved recording's inputs. [Raw-file preprocessing](#pipelines-raw-files)
 
 Each run gets `runs/<time>/`, and `runs/latest` points at the newest:
 

@@ -1,5 +1,7 @@
 # Calibration Sessions
 
+Use a session when you want to configure the ROS launch directly. It is also the building block a project generates for each recording.
+
 A session describes one calibration run, including its data source, sensors, Calibration Target, and run-specific files. Start from the closest shipped session and adapt it to your rig.
 
 A hand-authored session can run the pairwise solvers or Constellation. A [project](./projects.md) uses `lctk.yaml` to discover topics, generate sessions for its recordings, and run Constellation with configured exports.
@@ -144,6 +146,33 @@ ros2 launch lctk_launch session.launch.py \
 An explicit mode such as `just solver_mode=manual run ~/calib/my-rig` or `solver_mode:=assisted` on the ROS launch command takes precedence over the manifest's `solver_mode:`. With neither setting, `just` defaults to `assisted` and direct ROS launch defaults to `continuous`.
 
 ### Run playback and calibration separately
+
+`session.launch.py` starts both launch files below. The data-source half supplies the sensor topics, and the calibration half uses the manifest to build the Node Plan and wire its subscriptions. External publishers can supply the same topics when you start calibration separately.
+
+```mermaid
+flowchart TB
+    Manifest["session.yaml"] --> Data
+    Manifest --> Calibrate
+    subgraph DataSource["Data-source launch"]
+        Data["session_data.launch.py"] --> Playback["Playback and configured image bridges"]
+    end
+    subgraph Calibration["Calibration launch"]
+        Calibrate["calibrate.launch.py"] --> Plan["Node Plan: nodes, parameters and remappings"]
+        Plan --> Graph["Detectors and selected solver path"]
+    end
+    Playback --> Topics["ROS 2 sensor topics"]
+    External["Live drivers or external playback"] --> Topics
+    Topics --> Graph
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Data,Playback,External,Topics camera
+    class Calibrate,Plan,Graph calibration
+    class Manifest output
+    style DataSource fill:none,stroke:#8593a5
+    style Calibration fill:none,stroke:#a18f7e
+```
 
 Start these commands in separate sourced terminals when you want to control the two halves independently. For a live rig with everything already publishing, run only the calibration command.
 

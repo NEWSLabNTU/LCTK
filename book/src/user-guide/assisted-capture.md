@@ -1,5 +1,7 @@
 # Assisted Capture
 
+A Capture is one retained, synchronized pair of observations. A Board Placement is a distinct target position and plane orientation; several captures can describe the same placement.
+
 Assisted mode watches synchronized LiDAR and camera observations and automatically
 adds a Capture when the Calibration Target has been still long enough and represents a
 new Board Placement. You review the captures in a browser before using the result.
@@ -26,6 +28,36 @@ just solver_mode=assisted enable_judge=false calibrate /path/to/session/session.
 ```
 
 ## Capture and review
+
+The assisted solver works from synchronized Detection Pairs. Each accepted Capture updates the Detection Buffer. Removing a Capture or loading an archive changes the same buffer, so review and publication use the estimate for its current revision.
+
+```mermaid
+flowchart TB
+    subgraph Capture["Collect observations"]
+        Pair["Synchronized Detection Pair"] --> Gate["Stillness and novelty checks"]
+        Gate -->|Accepted| Buffer["Detection Buffer"]
+        Edit["Remove Capture or load archive"] --> Buffer
+    end
+    subgraph Assessment["Solve and review"]
+        Solve["Solve current buffer revision"] --> Estimate["Solved Estimate and Quality Verdict"]
+        Estimate --> Review["Assisted review"]
+    end
+    Buffer --> Solve
+    Evidence["Available image and point-cloud evidence"] -.-> Review
+    Estimate -->|Optional manual adjustment| Publish["Publishable transform"]
+    Review --> Archive["Export Detection Archive"]
+    classDef lidar fill:#1d604a,stroke:#37866f,color:#fff
+    classDef camera fill:#264e87,stroke:#5079b0,color:#fff
+    classDef calibration fill:#874e16,stroke:#af783d,color:#fff
+    classDef output fill:#4b5058,stroke:#747c88,color:#fff
+    class Pair,Gate,Buffer,Edit lidar
+    class Solve,Estimate,Review calibration
+    class Evidence,Publish,Archive output
+    style Capture fill:none,stroke:#86928d
+    style Assessment fill:none,stroke:#a18f7e
+```
+
+The current buffer may have too little evidence for a numerical estimate. A retained Capture is one synchronized pair; adding more Captures from the same placement does not by itself add geometric variety.
 
 1. Make sure both sensors see the Calibration Target and that its marker sheet is
    visible to the camera.
