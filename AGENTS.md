@@ -217,8 +217,10 @@ just
     (`velodyne_pcap`, `video`, `pcap_avi`, `image_folder`, untested `seyond_pcap`), each a
     launch file plus a descriptor in `share/lctk_pipelines/pipelines/`. Depends on none of
     their drivers: descriptors name them and `lctk plan` reports what is missing. The video
-    pipelines use `decodebin`; the sample session's `avdec_mpeg4` needs gstreamer1.0-libav,
-    which this host lacks
+    pipelines use `decodebin`; the sample session's `avdec_mpeg4` needs gstreamer1.0-libav.
+    A vendor SDK that puts its own FFmpeg on the system linker path (ArenaSDK's
+    `/etc/ld.so.conf.d/Arena_SDK.conf` did) makes that plugin fail to load with an undefined
+    `av_*` symbol; `ldd /usr/lib/*/libavfilter.so.7` shows which libavutil wins
   - `lctk_examples/` - Example lctk projects (`lctk examples`, `lctk init --example`);
     `just test-examples` runs them end to end (the rendered simulation against its truth)
   - `lctk_target/` - ROS-free validated Target Definition loader and board-local ArUco
