@@ -85,10 +85,7 @@ calibrate:
   `pipeline:` raw files turned into topics (see [Pipelines](#pipelines-raw-files)).
   `data://walk1` resolves against the data root in `.lctk/local.yaml`, so recordings stay
   out of git and the project moves between hosts unchanged.
-- **`calibrate`** chooses the recordings to solve and the reference sensor, and may set
-  `ptp`, `solve_period_s`, `min_observations`, `final_after_idle_s` and
-  `playback_rate`. Recordings play at real speed; a host too slow for its detectors
-  skips frames (the report says how many), and `playback_rate: 0.5` gives them time.
+- **`calibrate`** chooses the recordings to solve and the reference sensor, and may set `ptp`, `solve_period_s`, `min_observations`, `final_after_idle_s` and `playback_rate`. Bag recordings play at `1.0` by default. Set `playback_rate: 0.5` to play them at half speed when detectors cannot keep up. The accepted range is greater than zero up to `10.0`. This also applies to cached bags produced by raw-file pipelines. The [Constellation report](./constellation.md#outputs) estimates frame loss when enough observations are available.
 
 Every section refuses a key it does not read, naming what it accepts.
 

@@ -117,23 +117,16 @@ constellation:
 
 | file | contents |
 |---|---|
-| `report.md` | the verdict first, then sensors, clock offsets, noise, edges, stability and the run's provenance |
-| `solution.json` | the same as data: poses, clock offsets, uncertainties, per-edge quality, `verdict`, and `run` (session, data source, times, LCTK version, solve options, whether the result is final) |
+| `report.md` | the verdict first, then sensors, clock offsets, noise, edges, stability, estimated frame loss and the run's provenance |
+| `solution.json` | the same as data: poses, clock offsets, uncertainties, per-edge quality, estimated frame loss, `verdict`, and `run` (session, data source, times, LCTK version, solve options, whether the result is final) |
 | `transforms.yaml` | a `transforms:` list of `parent`, `child`, `translation` (m) and `rotation_xyzw` entries, one per sensor under the reference frame |
 | `static_transforms.launch.py` | a launch file publishing the tree |
 | `sensors.urdf.xacro.snippet` | fixed joints for a robot description |
 | `observations.jsonl` | every observation recorded, for offline re-solving |
 
-The verdict is one of `usable`, `usable with warnings` or `not usable`, with its
-reasons. It is `not usable` when a sensor has no usable observations or moved between
-the two halves of the session. A move counts when the two halves differ by more than
-0.5 deg or 30 mm and also by more than three sigma of their combined uncertainty, so
-halves thinned by lost frames do not read as a move. A sensor that skipped more than
-20% of its frames while tracking the board is a warning: its detector fell behind,
-usually on a loaded host. For a recording, play it slower (`data.rate` in a session,
-`calibrate.playback_rate` in a project). Degenerate edges, weakly observed clock offsets, a
-sensor that fits much worse than its noise, a skipped stability check and a
-provisional result are warnings.
+The verdict is one of `usable`, `usable with warnings` or `not usable`, with its reasons. It is `not usable` when a sensor has no usable observations or is judged to have moved between the two halves of the session. For each sensor, the stability check compares rotation and translation between the halves. A difference counts as movement when either component exceeds both its fixed threshold (0.5 degrees or 30 mm, respectively) and three times the combined uncertainty for that component. The report shows the resulting limits. Degenerate edges, weakly observed clock offsets, a sensor that fits much worse than its noise, a skipped stability check and a provisional result are warnings.
+
+When sufficient observations are available, the report estimates each sensor's missing-frame share from gaps between its observations while tracking the target. An estimate above 20% produces a warning. A detector that cannot keep up on a loaded host is one possible cause. For a bag, try slower playback with [`data.rate` in a session](./sessions.md#choose-a-data-source) or [`calibrate.playback_rate` in a project](./projects.md#the-files), then compare the reports.
 
 A new run never overwrites an earlier result. When the node starts, it moves the
 previous result into `output_dir/previous/<when it was solved>/`, so the top-level files

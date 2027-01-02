@@ -69,6 +69,7 @@ With direct compressed detection, check whether raw `sensor_msgs/Image` messages
 - Treat residuals and the Quality Verdict as evidence about the captured data, not as
   independent proof that the transform is correct. See
   [Field Validation](./field-validation.md).
+- For a Constellation run, check the report for estimated frame loss. If a detector cannot keep up during bag playback, try a slower [session playback rate](./sessions.md#choose-a-data-source) or [project playback rate](./projects.md#the-files), then compare the results.
 
 ## Assisted review does not open
 

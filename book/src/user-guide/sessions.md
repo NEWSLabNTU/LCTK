@@ -104,6 +104,17 @@ process working directory.
 
 For pcap/AVI playback, `data.lidar.model` and `data.lidar.rpm` configure the player. Use `data.camera.info_url` to supply a camera calibration file. For a live or bag source, see [camera inputs](./configuration.md#camera-calibration-data) for direct compressed detection and `data.republish` bridges.
 
+For a bag, set `data.rate` to slow playback when the detectors cannot keep up. The default is `1.0`, and values greater than zero up to `10.0` are accepted. For example, this plays a bag at half speed.
+
+```yaml
+data:
+  kind: bag
+  path: $(session-dir)/bag
+  rate: 0.5
+```
+
+`data.rate` applies to bag sessions. A project sets the same playback speed through [`calibrate.playback_rate`](./projects.md#the-files).
+
 For a bag, `lctk_bag_play` waits for subscriptions to the configured LiDAR topics and compressed inputs of image bridges before playing. It gives up after 60 seconds, names the missing subscriptions, and starts playback anyway. Start both halves promptly if you launch them separately. [Bag player](https://github.com/NEWSLabNTU/LCTK/blob/322a7d1/ros/lctk_launch/lctk_launch/bag_play.py#L68)
 
 ## Topics, frames, and reliability
