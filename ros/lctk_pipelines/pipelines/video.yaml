@@ -12,6 +12,7 @@ args:
   camera_info: { required: true, kind: file, description: a ROS camera_info YAML (intrinsics/<cam>.yaml) }
   sensor:      { default: camera, description: names the topics and frame_id; use the rig's sensor name }
   decode:      { default: decodebin, description: the GStreamer elements between filesrc and videoconvert }
+  fps:         { kind: number, description: "at most this many frames per second of video, the rest dropped evenly; omitted keeps every frame. For a slow host (see calibrate.playback_rate first)" }
 publishes:
   - { type: sensor_msgs/msg/Image, sensor_type: camera }
   - { type: sensor_msgs/msg/CameraInfo, sensor_type: camera_info }

@@ -4,6 +4,7 @@ exactly the descriptor's arguments; and image_folder_publisher's file rules."""
 from __future__ import annotations
 
 import importlib.util
+import itertools
 from pathlib import Path
 
 import pytest
@@ -71,3 +72,37 @@ def test_camera_info_yaml(tmp_path):
     bad.write_text("image_width: 1\n")
     with pytest.raises(ValueError, match="not a camera_info YAML"):
         read_camera_info(bad)
+
+
+def test_decimate_keeps_evenly_spaced_images():
+    from lctk_pipelines.image_folder import decimate
+
+    # 30 Hz with +-3 ms jitter, 2 s: 10 fps keeps every third, no bunching.
+    period = 1_000_000_000 // 30
+    jitter = [0, 3, -2, 1, -3, 2] * 10
+    images = [
+        (i * period + j * 1_000_000, Path(f"{i}.png")) for i, j in enumerate(jitter)
+    ]
+    kept = decimate(images, 10.0)
+    assert 19 <= len(kept) <= 21
+    gaps = [b[0] - a[0] for a, b in itertools.pairwise(kept)]
+    assert all(80e6 <= g <= 120e6 for g in gaps), gaps
+    assert decimate(images, 0) == images
+    assert decimate(images, 100.0) == images  # above the source rate: nothing dropped
+
+
+def test_video_fps_drops_frames_in_gstreamer():
+    spec = importlib.util.spec_from_file_location(
+        "video_launch", PIPELINES / "video.launch.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert "videorate" not in module.gst_pipeline("a.avi", "decodebin", "")
+    line = module.gst_pipeline("a.avi", "decodebin", "10")
+    assert (
+        "videoconvert ! videorate drop-only=true ! video/x-raw,format=RGB,framerate=10/1"
+        in line
+    )
+    assert "framerate=2997/100" in module.gst_pipeline("a.avi", "decodebin", "29.97")
+    with pytest.raises(ValueError):
+        module.gst_pipeline("a.avi", "decodebin", "0")

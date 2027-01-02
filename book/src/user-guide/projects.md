@@ -278,6 +278,21 @@ no help.
 `lctk plan` reports a missing driver package and how to install it
 (`sudo apt install ros-humble-velodyne-driver`); LCTK installs nothing itself.
 
+The camera pipelines (`video`, `pcap_avi`, `image_folder`) take an optional `fps`: at most
+that many frames per second of video, the rest dropped evenly before anything is recorded.
+Left out, every frame is kept, which is what the solve wants: each camera frame is a board
+observation of its own and helps pin the camera's clock offset. Reach for `fps` only when
+a host cannot keep up with the full frame rate, and try `calibrate.playback_rate` first,
+which slows playback without losing frames. Changing `fps` changes the cache key, so the
+recording is preprocessed again.
+
+```yaml
+recordings:
+  walk1:
+    pipeline: lctk_pipelines/video
+    args: { video: data://walk1.mp4, camera_info: intrinsics/cam0.yaml, sensor: cam0, fps: 10 }
+```
+
 ### Time
 
 A descriptor states how good its stamps are, and `lctk plan` warns about anything but
@@ -312,7 +327,8 @@ A descriptor:
 description: what it reads and what it publishes
 launch: my_lidar.launch.py    # next to this file
 args:
-  pcap:   { required: true, kind: file }          # file | dir | value
+  pcap:   { required: true, kind: file }          # file | dir | value | number
+  fps:    { kind: number }                        # a number above zero; optional, no default
   model:  { required: true, choices: [A, B] }
   sensor: { default: lidar }
 publishes:

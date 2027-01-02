@@ -4,13 +4,15 @@ File names carry the time: `<seconds>.<fraction>.<ext>` or `<nanoseconds>.<ext>`
 Each image is published with that stamp, in stamp order, paced by the gaps between
 stamps (divided by `rate`). CameraInfo comes from a ROS camera_info YAML and is
 published with every image, stamped alike. Files whose names are not stamps are
-skipped and counted.
+skipped and counted. `fps` above zero keeps at most that many images per second of
+stamps (see `decimate`); 0 keeps every image.
 
-Parameters: folder, camera_info, frame_id, rate (1.0), wait_for_subscribers_s (10).
+Parameters: folder, camera_info, frame_id, rate (1.0), fps (0), wait_for_subscribers_s (10).
 """
 
 from __future__ import annotations
 
+import itertools
 import re
 import sys
 import time
@@ -49,6 +51,26 @@ def list_images(folder: Path) -> tuple[list[tuple[int, Path]], int]:
     return images, skipped
 
 
+def decimate(images: list[tuple[int, Path]], fps: float) -> list[tuple[int, Path]]:
+    """At most about `fps` images per second of stamps, kept evenly.
+
+    An image is kept when at least 1/fps has passed since the last kept one, less
+    half the folder's median frame gap, so stamp jitter neither skips a frame that
+    arrives a little early nor lets kept frames drift. `fps` of 0 or below keeps
+    every image.
+    """
+    if fps <= 0 or len(images) < 2:
+        return list(images)
+    gaps = sorted(b[0] - a[0] for a, b in itertools.pairwise(images))
+    tolerance = gaps[len(gaps) // 2] / 2
+    minimum = 1e9 / fps - tolerance
+    kept = [images[0]]
+    for stamp, path in images[1:]:
+        if stamp - kept[-1][0] >= minimum:
+            kept.append((stamp, path))
+    return kept
+
+
 def read_camera_info(path: Path) -> dict:
     """The fields of a ROS camera_info YAML, as CameraInfo wants them."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -84,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         info_path = Path(node.declare_parameter("camera_info", "").value)
         frame_id = node.declare_parameter("frame_id", "camera_optical_frame").value
         rate = float(node.declare_parameter("rate", 1.0).value)
+        fps = float(node.declare_parameter("fps", 0.0).value)
         wait_s = float(node.declare_parameter("wait_for_subscribers_s", 10.0).value)
         if not folder.is_dir():
             node.get_logger().error(f"folder '{folder}' does not exist")
@@ -96,6 +119,12 @@ def main(argv: list[str] | None = None) -> int:
         if not images:
             node.get_logger().error(f"no timestamp-named images in '{folder}'")
             return 1
+        if fps > 0:
+            total = len(images)
+            images = decimate(images, fps)
+            node.get_logger().info(
+                f"fps {fps:g}: keeping {len(images)} of {total} images"
+            )
         if skipped:
             node.get_logger().warn(
                 f"skipped {skipped} file(s) whose names are no stamp"

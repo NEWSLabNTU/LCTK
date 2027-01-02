@@ -405,3 +405,22 @@ def test_manifest_passes_a_lidar_bbox(tmp_path):
         session_manifest(
             p, "walk", {"kind": "live"}, sensors, tmp_path, load_local(tmp_path), share
         )
+
+
+def test_number_arguments(tmp_path):
+    args = {**DESCRIPTOR["args"], "fps": {"kind": "number"}}
+    d = pipelines.load_descriptor(write_pipeline(tmp_path / "p", args=args), "thing")
+    (tmp_path / "a.pcap").write_bytes(b"x")
+    given = {"pcap": "a.pcap", "model": "VLP32C"}
+
+    def bind(**extra):
+        return pipelines.bind_args(d, {**given, **extra}, lambda t: tmp_path / t)
+
+    assert "fps" not in bind().values  # optional, no default: not passed
+    assert bind(fps=7.5).values["fps"] == "7.5"
+    for bad in ("0", "-3", "fast", "nan", "inf"):
+        assert any("not a number above zero" in g for g in bind(fps=bad).gaps), bad
+
+    args["fps"] = {"kind": "number", "default": "zero"}
+    with pytest.raises(project.ProjectError, match="not a number above zero"):
+        pipelines.load_descriptor(write_pipeline(tmp_path / "q", args=args), "thing")

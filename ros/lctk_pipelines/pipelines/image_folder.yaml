@@ -15,6 +15,7 @@ args:
   camera_info: { required: true, kind: file }
   sensor:      { default: camera, description: names the topics and frame_id; use the rig's sensor name }
   rate:        { default: "1.0", description: playback speed relative to the stamps }
+  fps:         { kind: number, description: "at most this many images per second of stamps, the rest dropped evenly; omitted keeps every image" }
 publishes:
   - { type: sensor_msgs/msg/Image, sensor_type: camera }
   - { type: sensor_msgs/msg/CameraInfo, sensor_type: camera_info }

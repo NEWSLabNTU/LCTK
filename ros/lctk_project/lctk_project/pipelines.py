@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ from .project import ProjectError
 PIPELINES_DIR = "pipelines"
 DESCRIPTOR_VERSION = 1
 
-ARG_KINDS = ("file", "dir", "value")
+ARG_KINDS = ("file", "dir", "value", "number")
 TIME_QUALITIES = ("absolute", "container", "guessed")
 SENSOR_TYPES = ("lidar", "camera", "camera_info")
 
@@ -70,7 +71,7 @@ TIME_MEANING = {
 class ArgSpec:
     name: str
     required: bool = False
-    kind: str = "value"  # file | dir | value
+    kind: str = "value"  # file | dir | value | number (finite, > 0)
     choices: tuple[str, ...] = ()
     default: str | None = None
     description: str | None = None
@@ -162,6 +163,10 @@ def _parse_arg(name: str, raw, where: str) -> ArgSpec:
         default = str(default)
         if choices and default not in [str(c) for c in choices]:
             raise ProjectError(f"{where}.default {default!r} is not one of its choices")
+        if kind == "number" and _positive_number(default) is None:
+            raise ProjectError(
+                f"{where}.default {default!r} is not a number above zero"
+            )
     return ArgSpec(
         name=name,
         required=required,
@@ -170,6 +175,15 @@ def _parse_arg(name: str, raw, where: str) -> ArgSpec:
         default=default,
         description=raw.get("description"),
     )
+
+
+def _positive_number(text: str) -> float | None:
+    """`text` as a finite number above zero, else None."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def _parse_depend(raw, where: str) -> Dependency:
@@ -402,6 +416,9 @@ def bind_args(descriptor: Descriptor, given: dict, resolve_path) -> BoundArgs:
             bound.gaps.append(
                 f"argument {name}={value!r} is not one of {', '.join(spec.choices)}"
             )
+            continue
+        if spec.kind == "number" and _positive_number(value) is None:
+            bound.gaps.append(f"argument {name}={value!r} is not a number above zero")
             continue
         if spec.kind in ("file", "dir"):
             try:

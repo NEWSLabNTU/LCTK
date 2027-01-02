@@ -21,6 +21,7 @@ ARGS = {
     "rpm": "600",
     "port": "2368",
     "decode": "decodebin",
+    "fps": "",
 }
 
 
@@ -62,6 +63,7 @@ def generate_launch_description():
                     "camera_info": arg["camera_info"],
                     "sensor": arg["camera"],
                     "decode": arg["decode"],
+                    "fps": arg["fps"],
                 },
             ),
         ]

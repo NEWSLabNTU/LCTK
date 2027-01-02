@@ -16,6 +16,7 @@ args:
   rpm:         { default: "600" }
   port:        { default: "2368" }
   decode:      { default: decodebin }
+  fps:         { kind: number, description: "at most this many frames per second of video, the rest dropped evenly; omitted keeps every frame. For a slow host (see calibrate.playback_rate first)" }
 publishes:
   - { type: sensor_msgs/msg/PointCloud2, sensor_type: lidar }
   - { type: sensor_msgs/msg/Image, sensor_type: camera }
